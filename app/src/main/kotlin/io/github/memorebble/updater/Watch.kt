@@ -157,7 +157,17 @@ class Watch(
         if (down != null) send("""{"type":"btn","data":{"button":"left","down":$down}}""")
     }
 
-    fun setMemorebble(on: Boolean) = later { link.set("interface", if (on) 2 else 0) }
+    /** Shows Memorebble, or PebbleOS as it is without it. The watch has to be [atHome]. */
+    fun setMemorebble(on: Boolean) = later {
+        link.set("interface", if (on) 2 else 0)
+        val watchface = if (on) OUTLINE else TICTOC
+        if (app == watchface) return@later
+        link.launch(watchface)
+        val end = System.nanoTime() + 3_000_000_000
+        while (app != watchface && alive && System.nanoTime() < end) Thread.sleep(20)
+        // It takes over the screen.
+        Thread.sleep(600)
+    }
 
     /** Fills the timeline from now on. */
     fun setEvents(events: List<Event>) = later {
@@ -211,11 +221,13 @@ class Watch(
                 ((it and 3) * 85)
         }
 
-        /** TicToc and Kickstart, the ones that come with the firmware. */
-        private val WATCHFACES = setOf(
-            UUID.fromString("8f3c8686-31a1-4f5f-91f5-01600c9bdc59"),
-            UUID.fromString("3af858c3-16cb-4561-91e7-f1ad2df8725f"),
-        )
+        /** The watchface that new watches start with, in Memorebble and in PebbleOS. */
+        private val OUTLINE = UUID.fromString("edf2800d-7933-4a53-875b-eb453f948323")
+        private val TICTOC = UUID.fromString("8f3c8686-31a1-4f5f-91f5-01600c9bdc59")
+        private val KICKSTART = UUID.fromString("3af858c3-16cb-4561-91e7-f1ad2df8725f")
+
+        /** The ones that come with the firmware. */
+        private val WATCHFACES = setOf(OUTLINE, TICTOC, KICKSTART)
     }
 }
 

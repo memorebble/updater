@@ -114,6 +114,13 @@ class PhoneLink(
     fun set(setting: String, value: Byte) =
         insert(SETTINGS, setting.toByteArray() + 0, byteArrayOf(value))
 
+    /** Starts an app or watchface. A watchface also becomes the one the watch goes back to. */
+    fun launch(app: UUID) = send(
+        APP_RUN_STATE,
+        ByteBuffer.allocate(17).put(START)
+            .putLong(app.mostSignificantBits).putLong(app.leastSignificantBits).array(),
+    )
+
     /** Gives the watch the phone's time, in its time zone. */
     fun setTime() {
         val now = System.currentTimeMillis()
@@ -197,6 +204,7 @@ class PhoneLink(
         const val PHONE_VERSION = 0x11
         const val APP_RUN_STATE = 0x34
         const val STARTED = 1
+        const val START: Byte = 1
         const val BLOB_DB = 0xB1DB
         const val PINS = 1
         const val SETTINGS = 12

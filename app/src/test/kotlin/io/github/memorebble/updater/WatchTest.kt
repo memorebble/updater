@@ -20,11 +20,15 @@ import javax.imageio.ImageIO
 class WatchTest {
     private lateinit var watch: Watch
     private val colors = IntArray(Watch.PIXELS)
+    private val clips: String? = System.getenv("RECORD_CLIPS")
 
     @Before
     fun start() {
         assumeTrue(emulator != null)
-        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"))
+        // Clips are recorded in the morning, so that all the events are today.
+        val toMorning = 10 - (System.currentTimeMillis() / 3_600_000 % 24).toInt()
+        val zone = if (clips == null) "Asia/Kolkata" else "GMT%+d".format(toMorning)
+        TimeZone.setDefault(TimeZone.getTimeZone(zone))
         val began = System.currentTimeMillis()
         watch = Watch(emulator!!, File("build/watch-test"), ::openWatchFile, ::makePipe)
         if (!watch.waitUntilStarted(20_000)) {
@@ -101,7 +105,10 @@ class WatchTest {
         watch.touch(100f, 114f, false)
         assertFalse("a tap opens", menu == settle("7-tap"))
         goHome()
+        val face = settle("10-memorebble-face")
         watch.setMemorebble(false)
+        // The watchface changes in the background.
+        waitFor("PebbleOS has another watchface") { face != settle("11-pebbleos-face") && watch.atHome == true }
         watch.press(WatchButton.Select)
         waitFor("the menu opens") { watch.atHome == false }
         assertFalse("PebbleOS looks different", menu == settle("8-pebbleos"))
@@ -116,9 +123,8 @@ class WatchTest {
     /** Writes the backup clips to the folder that RECORD_CLIPS names. */
     @Test
     fun recordsTheDemo() {
-        val target = System.getenv("RECORD_CLIPS")
-        assumeTrue(target != null)
-        val folder = File(target!!).apply { mkdirs() }
+        assumeTrue(clips != null)
+        val folder = File(clips!!).apply { mkdirs() }
         for (memorebble in listOf(true, false)) {
             watch.setMemorebble(memorebble)
             watch.setEvents(LivePreview.EVENTS)
