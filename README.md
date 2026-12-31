@@ -1,11 +1,19 @@
 <p align="center">
-  <img src="docs/icon.svg" alt="" width="96">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo.svg" alt="Memorebble Updater" width="400">
+  </picture>
 </p>
 
-<h1 align="center">Memorebble Updater</h1>
+<p align="center">
+  <a href="https://github.com/memorebble/updater/releases"><img src="https://img.shields.io/github/v/release/memorebble/updater?include_prereleases&label=app&color=FA4A36" alt="Newest app version"></a>
+  <a href="https://github.com/memorebble/memorebble-os/releases"><img src="https://img.shields.io/github/v/release/memorebble/memorebble-os?include_prereleases&label=firmware&color=FA4A36" alt="Newest firmware"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white" alt="Android 8 or later"></a>
+  <a href="https://memorebble.github.io/privacy.html"><img src="https://img.shields.io/badge/ads%20and%20tracking-none-brightgreen" alt="No ads or tracking"></a>
+</p>
 
 <p align="center">
-  An Android app that tells you about new <a href="https://github.com/memorebble/memorebble-os">Memorebble</a> firmware for the Pebble Time 2.
+  Try Memorebble on your phone, and get told about new firmware for the Pebble Time 2.
 </p>
 
 <p align="center">
@@ -13,6 +21,24 @@
 </p>
 
 This is an unofficial project. It isn't connected with Pebble or Core Devices.
+
+## Resources
+
+### Getting Started
+
+- ⬇️ [App downloads](https://github.com/memorebble/updater/releases)
+- 🌐 [Website](https://memorebble.github.io)
+- 🔒 [Privacy policy](https://memorebble.github.io/privacy.html)
+
+### Code and Development
+
+- ⌚ [Memorebble firmware](https://github.com/memorebble/memorebble-os)
+- 🧪 [The emulator of the live watch](emulator/README.md)
+
+### Support
+
+- 🐛 [Issue tracker](https://github.com/memorebble/updater/issues)
+- ✉️ [memorebble@gmail.com](mailto:memorebble@gmail.com)
 
 ## What it does
 
