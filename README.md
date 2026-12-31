@@ -5,7 +5,7 @@
 <h1 align="center">Memorebble Updater</h1>
 
 <p align="center">
-  An Android app that tells you about new <a href="https://github.com/memorebble/memorebble">Memorebble</a> firmware for the Pebble Time 2.
+  An Android app that tells you about new <a href="https://github.com/memorebble/memorebble-os">Memorebble</a> firmware for the Pebble Time 2.
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@ changes, the build scripts and how to update it.
 
 ## Publish a firmware release
 
-The app reads the releases of [memorebble/memorebble](https://github.com/memorebble/memorebble/releases).
+The app reads the releases of [memorebble/memorebble-os](https://github.com/memorebble/memorebble-os/releases).
 It shows one only if:
 
 - the tag looks like `v4.48.5-mrl.15`, and the firmware was built with that tag,

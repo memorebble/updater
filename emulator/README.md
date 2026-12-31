@@ -12,7 +12,7 @@ runs as a program of its own.
 
 ## New firmware
 
-Build [Memorebble](https://github.com/memorebble/memorebble) for
+Build [Memorebble](https://github.com/memorebble/memorebble-os) for
 `qemu_pebble/m33` with the resources of `qemu_emery`. Then:
 
     emulator/pack.sh BUILD/pebbleos.elf BUILD/qemu_spi_flash.bin app/src/main/assets/watch

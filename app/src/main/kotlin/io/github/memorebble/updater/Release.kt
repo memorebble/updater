@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Where the firmware comes from. Change [REPO] to move to another repository. */
 object Source {
-    const val REPO = "memorebble/memorebble"
+    const val REPO = "memorebble/memorebble-os"
     const val API = "https://api.github.com"
     const val DOWNLOADS = "https://github.com/$REPO/releases/download/"
 
