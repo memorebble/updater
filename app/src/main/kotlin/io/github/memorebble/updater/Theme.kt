@@ -13,16 +13,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** The accent of the Pebble app. */
-val Orange = Color(0xFFFA4A36)
+/** The blue of the timeline, which is also the one of the icon. */
+private val Blue = Color(0xFF00AAFF)
 
-// `tertiary` is the orange for small text, where the accent is too hard to read.
+// `tertiary` is the blue for small text, where the accent is too hard to read. Warnings and problems are red.
 private val light = lightColorScheme(
-    primary = Orange,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFE1DC),
-    onPrimaryContainer = Color(0xFFA82412),
-    tertiary = Color(0xFFB82A18),
+    primary = Blue,
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFFD6F0FF),
+    onPrimaryContainer = Color(0xFF00456B),
+    tertiary = Color(0xFF0066A3),
+    error = Color(0xFFB82A18),
+    errorContainer = Color(0xFFFFE1DC),
+    onErrorContainer = Color(0xFFA82412),
     background = Color.White,
     onBackground = Color(0xFF17171A),
     surface = Color.White,
@@ -35,11 +38,14 @@ private val light = lightColorScheme(
 )
 
 private val dark = darkColorScheme(
-    primary = Orange,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF4A1A13),
-    onPrimaryContainer = Color(0xFFFFB4A8),
-    tertiary = Color(0xFFFF8A7A),
+    primary = Blue,
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF0A3348),
+    onPrimaryContainer = Color(0xFF9ADBFF),
+    tertiary = Color(0xFF5CC6FF),
+    error = Color(0xFFFF8A7A),
+    errorContainer = Color(0xFF4A1A13),
+    onErrorContainer = Color(0xFFFFB4A8),
     background = Color(0xFF141416),
     onBackground = Color(0xFFF1F1F3),
     surface = Color(0xFF141416),

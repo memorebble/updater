@@ -472,12 +472,12 @@ private fun ConfirmScreen(
     }
     Column(
         Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.primaryContainer, corner).padding(16.dp),
+            .background(MaterialTheme.colorScheme.errorContainer, corner).padding(16.dp),
     ) {
         TwoLines(
             stringResource(if (official == null) R.string.confirm_risk else R.string.go_back_risk),
             stringResource(R.string.confirm_risk_detail),
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = MaterialTheme.colorScheme.onErrorContainer,
         )
     }
 }
@@ -571,7 +571,7 @@ private fun LineButton(text: Int, onClick: () -> Unit, enabled: Boolean = true) 
 @Composable
 private fun ProblemText(problem: Problem) = Text(
     stringResource(problem.text),
-    color = MaterialTheme.colorScheme.tertiary,
+    color = MaterialTheme.colorScheme.error,
     style = MaterialTheme.typography.labelMedium,
 )
 

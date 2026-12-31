@@ -1,0 +1,1 @@
+Buttons are now blue, like the icon and the timeline.

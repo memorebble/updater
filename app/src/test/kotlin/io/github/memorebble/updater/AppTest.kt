@@ -226,6 +226,8 @@ class AppTest {
 
     @Test
     fun updatesItself() {
+        // The check at the start shouldn't find it yet.
+        settle()
         offerApp()
         val firmware = "[${releaseJson(bundle())}]"
         text(R.string.app_update_button).assertDoesNotExist()

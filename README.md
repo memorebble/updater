@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/memorebble/updater/releases"><img src="https://img.shields.io/github/v/release/memorebble/updater?include_prereleases&label=app&color=FA4A36" alt="Newest app version"></a>
-  <a href="https://github.com/memorebble/memorebble-os/releases"><img src="https://img.shields.io/github/v/release/memorebble/memorebble-os?include_prereleases&label=firmware&color=FA4A36" alt="Newest firmware"></a>
+  <a href="https://github.com/memorebble/updater/releases"><img src="https://img.shields.io/github/v/release/memorebble/updater?include_prereleases&label=app&color=00AAFF" alt="Newest app version"></a>
+  <a href="https://github.com/memorebble/memorebble-os/releases"><img src="https://img.shields.io/github/v/release/memorebble/memorebble-os?include_prereleases&label=firmware&color=00AAFF" alt="Newest firmware"></a>
   <a href="https://github.com/memorebble/updater/actions/workflows/release.yml"><img src="https://github.com/memorebble/updater/actions/workflows/release.yml/badge.svg" alt="Release build"></a>
   <a href="#install"><img src="https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white" alt="Android 8 or later"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/memorebble/updater" alt="Licence"></a>
