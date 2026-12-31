@@ -28,7 +28,7 @@ This is an unofficial project. It isn't connected with Pebble or Core Devices.
 
 ### Getting Started
 
-- ⬇️ [Download the app](https://github.com/memorebble/updater/releases/download/v0.4.2/memorebble-0.4.2.apk)
+- ⬇️ [Download the app](https://github.com/memorebble/updater/releases/latest/download/memorebble.apk)
 - 🌐 [Website](https://memorebble.github.io)
 - 🔒 [Privacy policy](https://memorebble.github.io/privacy.html)
 
@@ -54,8 +54,8 @@ It has no accounts, ads or tracking. See the [privacy policy](https://memorebble
 
 ## Install
 
-**[Download the app](https://github.com/memorebble/updater/releases/download/v0.4.2/memorebble-0.4.2.apk)** and open it on your phone. It needs Android 8
-or later.
+**[Download the app](https://github.com/memorebble/updater/releases/latest/download/memorebble.apk)** and open it on your
+phone. It needs Android 8 or later.
 
 It's also on the [website](https://memorebble.github.io) and under
 [Releases](https://github.com/memorebble/updater/releases). It isn't in any app store.
