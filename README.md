@@ -74,9 +74,9 @@ changes, the build scripts and how to update it.
 ## Release the app
 
 Raise `versionCode` and `versionName` in [build.gradle.kts](app/build.gradle.kts) and describe the
-changes in [release-notes.md](.github/release-notes.md). Then open **Actions**, **Release**,
-**Run workflow**. GitHub tests, builds, signs and publishes the app. It needs the repository secrets
-`SIGNING_KEY`, the key file in base64, and `SIGNING_PASSWORD`.
+changes in [release-notes.md](.github/release-notes.md). When that is pushed to `main`, GitHub tests,
+builds, signs and publishes the app. A push that keeps the version is only tested. It needs the
+repository secrets `SIGNING_KEY`, the key file in base64, and `SIGNING_PASSWORD`.
 
 The texts and pictures for app stores are in [fastlane](fastlane/metadata/android/en-US). Add the
 changes there too, in a file named after the `versionCode`.

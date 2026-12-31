@@ -1,8 +1,10 @@
 name: Release
 
-# Started by hand. Takes the version from app/build.gradle.kts and the text from
-# .github/release-notes.md.
+# Tests every push to main, and releases it if the version in app/build.gradle.kts is new. The text
+# of the release is .github/release-notes.md.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -17,6 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -37,11 +40,17 @@ jobs:
             exit 1
           fi
           tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')
+          new=true
           if grep -qxF "refs/tags/v$version" <<< "$tags"; then
-            echo "::error::$version is already released, raise versionName and versionCode"
-            exit 1
+            if [ "$GITHUB_EVENT_NAME" != push ]; then
+              echo "::error::$version is already released, raise versionName and versionCode"
+              exit 1
+            fi
+            echo "::notice::$version is already released, so this push is only tested"
+            new=false
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -56,6 +65,7 @@ jobs:
         run: ./gradlew --console=plain testDebugUnitTest lintDebug assembleRelease
 
       - name: Store
+        if: steps.version.outputs.new == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: unsigned
@@ -64,6 +74,7 @@ jobs:
 
   release:
     needs: build
+    if: needs.build.outputs.new == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
