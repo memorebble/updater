@@ -1,0 +1,221 @@
+package io.github.memorebble.updater
+
+import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
+import androidx.lifecycle.compose.LifecycleStartEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** Whether the demo starts by itself, which it doesn't when the user turned animations off. */
+fun previewsMove() = ValueAnimator.areAnimatorsEnabled()
+
+/** The largest whole number of pixels for each of the watch's own, so that it stays sharp. */
+fun zoomFor(width: Int, height: Int) =
+    minOf(width / Watch.WIDTH, height / Watch.HEIGHT).coerceAtLeast(1)
+
+/** The watch's screen, which the user can touch like a real one. */
+@Composable
+fun WatchPreview(preview: LivePreview, state: PreviewState, zoom: Int) {
+    LifecycleStartEffect(preview) {
+        preview.show()
+        onStopOrDispose { preview.hide() }
+    }
+    if (state.phase == PreviewState.Phase.Unavailable) return RecordedWatch(state.memorebble, zoom)
+
+    val name = stringResource(R.string.live_preview, versionName(state.memorebble))
+    val actions = listOf(
+        WatchButton.Up to R.string.button_up,
+        WatchButton.Select to R.string.button_select,
+        WatchButton.Down to R.string.button_down,
+        WatchButton.Back to R.string.button_back,
+    ).map { (button, label) ->
+        CustomAccessibilityAction(stringResource(label)) { preview.press(button); true }
+    }
+    WatchScreen(
+        state.frame, state.frame, zoom,
+        Modifier
+            .semantics { contentDescription = name; customActions = actions }
+            .pointerInput(preview, zoom) {
+                awaitEachGesture {
+                    val down = awaitFirstDown().also { it.consume() }
+                    var at = down.position / zoom.toFloat()
+                    preview.fingerDown(at.x, at.y)
+                    try {
+                        while (true) {
+                            val finger = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            if (finger == null || !finger.pressed) break
+                            at = finger.position / zoom.toFloat()
+                            finger.consume()
+                            preview.fingerMoved(at.x, at.y)
+                        }
+                    } finally {
+                        preview.fingerUp(at.x, at.y)
+                    }
+                }
+            },
+    ) {
+        if (state.frame == null) {
+            val turn by rememberInfiniteTransition().animateFloat(
+                0f, 2f,
+                infiniteRepeatable(
+                    keyframes {
+                        // A quick turn, then a rest.
+                        durationMillis = 1_800
+                        0f at 0 using FastOutSlowInEasing
+                        2f at 600
+                    }
+                ),
+            )
+            LoadingLogo { turn }
+        }
+    }
+}
+
+/**
+ * The logo turns like a card of the menu that opens an app: the top goes first and the bottom
+ * follows. These are the corners in the steps of the firmware: top left, top right, bottom right,
+ * bottom left. The logo is the last one.
+ */
+private val foldSteps = listOf(
+    listOf(Offset(35f, 23f), Offset(190f, 8f), Offset(190f, 194f), Offset(31f, 187f)),
+    listOf(Offset(36f, 27f), Offset(185f, 4f), Offset(185f, 194f), Offset(31f, 185f)),
+    listOf(Offset(79f, 35f), Offset(181f, -5f), Offset(183f, 198f), Offset(36f, 182f)),
+    listOf(Offset(181f, 22f), Offset(32f, -12f), Offset(181f, 204f), Offset(67f, 175f)),
+)
+private val foldCenter = Offset(106.5f, 96f)
+
+/** The corners at a step, which goes on after the last with the back of the card. */
+private fun foldStep(step: Int): List<Offset> {
+    val corners = foldSteps[step.mod(foldSteps.size)]
+    if (step.floorDiv(foldSteps.size) % 2 == 0) return corners
+    val (topLeft, topRight, bottomRight, bottomLeft) = corners
+    return listOf(topRight, topLeft, bottomLeft, bottomRight)
+}
+
+/** Each [turn] is half of one, from the logo to its back, which looks the same. */
+@Composable
+internal fun LoadingLogo(turn: () -> Float) = Canvas(Modifier.size(90.dp)) {
+    val at = foldSteps.size - 1 + turn() * foldSteps.size
+    val step = at.toInt()
+    val near = List(4) { foldStep(step - 1 + it) }
+    val scale = size.height / 230
+    val path = Path()
+    for (corner in 0 until 4) {
+        val (before, from, to, after) = near.map { it[corner] }
+        val point = center + (curve(before, from, to, after, at - step) - foldCenter) * scale
+        if (corner == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+    }
+    path.close()
+    drawPath(path, Color.White)
+    drawPath(path, Color.Black, style = Stroke(16 * scale, join = StrokeJoin.Round))
+}
+
+/** A smooth way from one point to the next (Catmull-Rom). */
+private fun curve(before: Offset, from: Offset, to: Offset, after: Offset, t: Float) =
+    (from * 2f + (to - before) * t + (before * 2f - from * 5f + to * 4f - after) * (t * t) +
+        (from * 3f - before - to * 3f + after) * (t * t * t)) / 2f
+
+private const val MENU_OPEN_MS = 3_000
+
+@Composable
+private fun RecordedWatch(memorebble: Boolean, zoom: Int) {
+    val assets = LocalContext.current.assets
+    val bitmap = remember { createBitmap(Watch.WIDTH, Watch.HEIGHT) }
+    var drawn by remember { mutableIntStateOf(0) }
+    LaunchedEffect(memorebble) {
+        val colors = IntArray(Watch.PIXELS)
+        while (true) {
+            val clip = withContext(Dispatchers.IO) { Clip(assets.open(Clip.file(memorebble))) }
+            clip.use {
+                var time = 0L
+                while (true) {
+                    val duration = withContext(Dispatchers.IO) { clip.next(colors) } ?: break
+                    bitmap.setPixels(colors, 0, Watch.WIDTH, 0, 0, Watch.WIDTH, Watch.HEIGHT)
+                    drawn++
+                    time += duration
+                    when {
+                        previewsMove() -> delay(duration)
+                        // Without animations, only show the menu.
+                        time > MENU_OPEN_MS -> delay(Long.MAX_VALUE)
+                    }
+                }
+            }
+        }
+    }
+    val name = stringResource(R.string.recorded_preview, versionName(memorebble))
+    WatchScreen(bitmap, drawn, zoom, Modifier.semantics { contentDescription = name })
+}
+
+/** [version] changes when [bitmap] has to be drawn again. */
+@Composable
+private fun WatchScreen(
+    bitmap: Bitmap?,
+    version: Any?,
+    zoom: Int,
+    modifier: Modifier,
+    content: @Composable () -> Unit = {},
+) {
+    val size = with(LocalDensity.current) { (Watch.WIDTH * zoom).toDp() to (Watch.HEIGHT * zoom).toDp() }
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier.size(size.first, size.second).clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        Alignment.Center,
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            if (bitmap != null && version != 0) {
+                drawImage(
+                    bitmap.asImageBitmap(),
+                    dstSize = IntSize(Watch.WIDTH * zoom, Watch.HEIGHT * zoom),
+                    filterQuality = FilterQuality.None,
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun versionName(memorebble: Boolean) =
+    stringResource(if (memorebble) R.string.memorebble else R.string.pebbleos)

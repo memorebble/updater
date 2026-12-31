@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The background is also the one of the splash screen, so it matches Theme.kt. -->
+    <style name="Theme.Updater" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+    <color name="background">#FFFFFF</color>
+    <color name="icon_background">#FA4A36</color>
+</resources>

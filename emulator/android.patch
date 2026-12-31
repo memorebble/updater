@@ -1,0 +1,113 @@
+--- a/block/file-posix.c
++++ b/block/file-posix.c
+@@ -2261,6 +2261,10 @@
+ }
+ #endif
+ 
++#ifdef __ANDROID__
++static ssize_t pbl_copy(int a, off_t *b, int c, off_t *d, size_t e, unsigned f) { errno = ENOSYS; return -1; }
++#define copy_file_range pbl_copy
++#endif
+ static int handle_aiocb_copy_range(void *opaque)
+ {
+     RawPosixAIOData *aiocb = opaque;
+--- a/hw/display/pebble_display.c
++++ b/hw/display/pebble_display.c
+@@ -55,6 +55,8 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include <sys/mman.h>
++#include "qemu/atomic.h"
+ #include "qapi/error.h"
+ #include "qemu/log.h"
+ #include "qemu/timer.h"
+@@ -569,6 +571,41 @@
+     }
+ }
+ 
++/*
++ * PBL_SCREEN names a file that always holds the last frame, for a program that
++ * shows it: a 32-bit counter, odd while the frame is written, then the frame.
++ */
++static void pbl_display_share(PblDisplay *s)
++{
++    static uint32_t *shared;
++    static bool opened;
++    size_t size = s->pitch * s->height;
++
++    if (!opened) {
++        const char *path = getenv("PBL_SCREEN");
++        int fd = path ? open(path, O_RDWR) : -1;
++
++        opened = true;
++        if (fd >= 0) {
++            if (ftruncate(fd, 4 + size) == 0) {
++                void *map = mmap(NULL, 4 + size, PROT_READ | PROT_WRITE,
++                                 MAP_SHARED, fd, 0);
++                shared = map == MAP_FAILED ? NULL : map;
++            }
++            close(fd);
++        }
++    }
++    if (shared) {
++        uint32_t count = *shared | 1;
++
++        qatomic_set(shared, count);
++        smp_mb();
++        memcpy(shared + 1, s->fb, size);
++        smp_mb();
++        qatomic_set(shared, count + 1);
++    }
++}
++
+ static void pbl_display_regs_write(void *opaque, hwaddr offset,
+                                     uint64_t value, unsigned size)
+ {
+@@ -599,6 +636,7 @@
+         if (value & CTRL_UPDATE) {
+             /* Update request: trigger redraw and signal completion */
+             s->redraw = true;
++            pbl_display_share(s);
+             s->intstat |= INT_UPDATE_DONE;
+             pbl_display_update_irq(s);
+         }
+--- a/util/memfd.c
++++ b/util/memfd.c
+@@ -32,6 +32,10 @@
+ #include "qemu/memfd.h"
+ #include "qemu/host-utils.h"
+ 
++#ifdef __ANDROID__
++#define memfd_create pbl_memfd_create
++int memfd_create(const char *name, unsigned int flags);
++#endif
+ #if defined CONFIG_LINUX && !defined CONFIG_MEMFD
+ #include <sys/syscall.h>
+ #include <asm/unistd.h>
+--- a/util/oslib-posix.c
++++ b/util/oslib-posix.c
+@@ -61,6 +61,11 @@
+ #include "qemu/memalign.h"
+ #include "qemu/mmap-alloc.h"
+ 
++#ifdef __ANDROID__
++static int pbl_close_range(unsigned a, unsigned b, int f) { errno = ENOSYS; return -1; }
++#define close_range pbl_close_range
++#endif
++
+ #define MAX_MEM_PREALLOC_THREAD_COUNT 16
+ 
+ struct MemsetThread;
+@@ -975,6 +980,11 @@
+     }
+ }
+ 
++#ifdef __ANDROID__ /* PBL no shm */
++static int shm_open(const char *n, int f, mode_t m) { errno = ENOSYS; return -1; }
++static int shm_unlink(const char *n) { errno = ENOSYS; return -1; }
++#endif
++
+ int qemu_shm_alloc(size_t size, Error **errp)
+ {
+     g_autoptr(GString) shm_name = g_string_new(NULL);

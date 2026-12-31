@@ -1,0 +1,55 @@
+<p align="center">
+  <img src="docs/icon.svg" alt="" width="96">
+</p>
+
+<h1 align="center">Memorebble Updater</h1>
+
+<p align="center">
+  An Android app that tells you about new <a href="https://github.com/memorebble/memorebble">Memorebble</a> firmware for the Pebble Time 2.
+</p>
+
+<p align="center">
+  <img src="docs/home.png" alt="The home screen, with a live watch" width="260">
+</p>
+
+This is an unofficial project. It isn't connected with Pebble or Core Devices.
+
+## What it does
+
+- **Live watch:** try PebbleOS and Memorebble on your phone, on an emulated watch.
+- **New versions:** it checks once a day and tells you. It never downloads or installs anything by
+  itself.
+- **Checked files:** before a file opens, the app checks that it is complete, unchanged and meant for
+  your watch. The Pebble app then does the installing.
+
+It has no accounts, ads or tracking. See the [privacy policy](https://memorebble.github.io/privacy.html).
+
+## Install
+
+Get the APK from [Releases](https://github.com/memorebble/updater/releases) and open it on your phone.
+It needs Android 8 or later. The app isn't on Google Play yet.
+
+## Build
+
+You need JDK 21 and the Android SDK.
+
+    ./gradlew testDebugUnitTest lintDebug assembleDebug
+
+The live watch runs QEMU with the real firmware. The [emulator](emulator/README.md) folder has the
+changes, the build scripts and how to update it.
+
+## Publish a firmware release
+
+The app reads the releases of [memorebble/memorebble](https://github.com/memorebble/memorebble/releases).
+It shows one only if:
+
+- the tag looks like `v4.48.5-mrl.15`, and the firmware was built with that tag,
+- it has exactly one file named like `memorebble_v4.48.5-mrl.15_pvt_both_slots.pbz`.
+
+Mark a release as a pre-release until it has worked on a real watch. The app then offers it only to
+people who turned on **Show test versions**.
+
+## Licences
+
+The font is Space Grotesk, under the SIL Open Font License. QEMU is under the GNU General Public
+License, version 2. See [licenses](app/src/main/assets/licenses).

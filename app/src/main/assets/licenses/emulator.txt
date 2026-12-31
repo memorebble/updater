@@ -1,0 +1,12 @@
+The live watch runs in QEMU, which is separate from this app.
+
+QEMU, with the Pebble machines of Core Devices and small changes for Android:
+GNU General Public License, version 2. https://github.com/coredevices/qemu
+GLib: GNU Lesser General Public License, version 2.1. https://gitlab.gnome.org/GNOME/glib
+libffi: MIT License. https://github.com/libffi/libffi
+PCRE2: BSD License. https://github.com/PCRE2Project/pcre2
+
+The changes, the build scripts and where to get the exact sources:
+https://github.com/memorebble/updater, folder "emulator". If you want the sources
+from us instead, write to memorebble@gmail.com. This offer is valid for at least
+three years. The full licenses are in the sources.
