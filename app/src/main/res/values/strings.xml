@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Memorebble Updater</string>
+    <string name="app_name">Memorebble</string>
     <string name="no_release">There is no Memorebble release yet.</string>
     <string name="pebbleos">PebbleOS</string>
     <string name="memorebble">Memorebble</string>

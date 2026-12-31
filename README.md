@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
-    <img src="docs/logo.svg" alt="Memorebble Updater" width="400">
+    <img src="docs/logo.svg" alt="Memorebble" width="320">
   </picture>
 </p>
 
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Try Memorebble on your phone, and get told about new firmware for the Pebble Time 2.
+  The Android app: try Memorebble on your phone, and get told about new firmware for the Pebble Time 2.
 </p>
 
 <p align="center">

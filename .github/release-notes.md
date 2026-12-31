@@ -1,4 +1,4 @@
-First public version of the Memorebble Updater.
+The app is now called Memorebble. It installs over the earlier version.
 
 - Try PebbleOS and Memorebble on a live watch, right on your phone.
 - Get told about new Memorebble firmware for the Pebble Time 2.
