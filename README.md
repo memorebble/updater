@@ -10,6 +10,7 @@
   <a href="https://github.com/memorebble/memorebble-os/releases"><img src="https://img.shields.io/github/v/release/memorebble/memorebble-os?include_prereleases&label=firmware&color=FA4A36" alt="Newest firmware"></a>
   <a href="https://github.com/memorebble/updater/actions/workflows/release.yml"><img src="https://github.com/memorebble/updater/actions/workflows/release.yml/badge.svg" alt="Release build"></a>
   <a href="#install"><img src="https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white" alt="Android 8 or later"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/memorebble/updater" alt="Licence"></a>
   <a href="https://memorebble.github.io/privacy.html"><img src="https://img.shields.io/badge/ads%20and%20tracking-none-brightgreen" alt="No ads or tracking"></a>
 </p>
 
@@ -72,6 +73,12 @@ changes in [release-notes.md](.github/release-notes.md). Then open **Actions**, 
 **Run workflow**. GitHub tests, builds, signs and publishes the app. It needs the repository secrets
 `SIGNING_KEY`, the key file in base64, and `SIGNING_PASSWORD`.
 
+The texts and pictures for app stores are in [fastlane](fastlane/metadata/android/en-US). Add the
+changes there too, in a file named after the `versionCode`.
+
+F-Droid builds the app itself and doesn't accept ready-made programs. Without `app/src/main/jniLibs`
+and `app/src/main/assets/watch`, the app shows recordings instead of the live watch.
+
 ## Publish a firmware release
 
 The app reads the releases of [memorebble/memorebble-os](https://github.com/memorebble/memorebble-os/releases).
@@ -84,5 +91,6 @@ The app offers a pre-release only to people who turned on **Show test versions**
 
 ## Licences
 
-The font is Space Grotesk, under the SIL Open Font License. QEMU is under the GNU General Public
+The app is under the [Apache License 2.0](LICENSE), like PebbleOS. The font is Space Grotesk, under
+the SIL Open Font License. The emulator is a separate program, QEMU, under the GNU General Public
 License, version 2. See [licenses](app/src/main/assets/licenses).

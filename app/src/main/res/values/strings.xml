@@ -12,7 +12,7 @@
     <string name="hint_demo">This is a demo. Tap the screen to try it yourself.</string>
     <string name="hint_home">Tap for the menu, swipe up for the timeline.</string>
     <string name="hint_app">Tap to open, swipe right to go back, swipe up or down to scroll.</string>
-    <string name="hint_recorded">This is a recording. This phone can\'t run the live watch.</string>
+    <string name="hint_recorded">This is a recording, not the live watch.</string>
     <string name="play_demo">Play the demo</string>
     <string name="button_back">Press Back</string>
     <string name="button_up">Press Up</string>

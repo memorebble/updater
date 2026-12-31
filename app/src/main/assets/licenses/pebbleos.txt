@@ -1,0 +1,8 @@
+The watch and the recordings show Memorebble and PebbleOS. Both are under the
+Apache License, version 2.0, in apache-2.0.txt. This app is under it too.
+
+Memorebble: https://github.com/memorebble/memorebble-os
+PebbleOS: https://github.com/coredevices/PebbleOS
+
+Some of their fonts and pictures have other open licenses. They are listed in
+these repositories.

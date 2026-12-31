@@ -1,0 +1,13 @@
+Memorebble brings the colour timeline, big app cards and paper folds back to the Pebble Time 2. It is an unofficial version of PebbleOS.
+
+With this app you can:
+
+* Try PebbleOS and Memorebble on a live watch, right on your phone. Tap and swipe it like the real one.
+* Get told when there is a new version of Memorebble.
+* Download a version and open it in the Pebble app, which installs it on your watch. The app first checks that the file is complete and meant for your watch.
+
+The app from the main F-Droid repository shows recordings instead of the live watch.
+
+You need a Pebble Time 2 and the Pebble app to install Memorebble on a watch. New versions come from GitHub. There are no accounts, ads or tracking.
+
+Installing unofficial firmware is at your own risk. Keep the official firmware file, so you can go back. Memorebble is an independent project. It isn't connected with Pebble or Core Devices.

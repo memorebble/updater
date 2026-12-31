@@ -1,0 +1,2 @@
+* The app now has an open source licence, Apache 2.0.
+* Clearer text when the watch is a recording.

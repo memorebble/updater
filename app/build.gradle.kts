@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.memorebble.updater"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.4.2"
+        versionCode = 10
+        versionName = "0.4.3"
     }
 
     buildTypes {
@@ -27,6 +27,8 @@ android {
 
     // The watch is a program that Android has to unpack to run it.
     packaging.jniLibs.useLegacyPackaging = true
+    // F-Droid doesn't accept this block, which only Google can read.
+    dependenciesInfo.includeInApk = false
     buildFeatures.compose = true
     testOptions.unitTests.isIncludeAndroidResources = true
     lint.warningsAsErrors = true
