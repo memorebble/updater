@@ -22,8 +22,10 @@ data class UiState(
     /** 0 to 1 while downloading. */
     val progress: Float? = null,
     val update: Release? = null,
-    /** Whether [update] was handed to the Pebble app and the user hasn't said how it went. */
-    val handedOver: Boolean = false,
+    /** The official firmware, once the user asked to go back to it. */
+    val official: Release? = null,
+    /** The version handed to the Pebble app, until the user says how it went. */
+    val handedOverTag: String? = null,
     val problem: Problem? = null,
 ) {
     val busy get() = checking || progress != null
@@ -35,7 +37,11 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
     private var releases = emptyList<Release>()
 
     private val _state = MutableStateFlow(
-        UiState(installedTag = settings.installedTag, includeTests = settings.includeTests)
+        UiState(
+            installedTag = settings.installedTag,
+            includeTests = settings.includeTests,
+            handedOverTag = settings.handedOverTag?.takeIf(::isOfficial),
+        )
     )
     val state: StateFlow<UiState> = _state
 
@@ -60,9 +66,36 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    /** Looks for the official firmware. Nothing is downloaded before the user confirms. */
+    fun findOfficial() {
+        if (_state.value.busy) return
+        _state.update { it.copy(checking = true, problem = null) }
+        viewModelScope.launch {
+            var found: Release? = null
+            val problem = attempt {
+                found = pickOfficial(withContext(Dispatchers.IO) { github.officialReleases() })
+            }
+            _state.update {
+                it.copy(
+                    checking = false,
+                    official = found,
+                    problem = problem ?: Problem.GitHubAnswer.takeIf { found == null },
+                )
+            }
+        }
+    }
+
+    fun forgetOfficial() = _state.update { it.copy(official = null) }
+
+    fun install() = _state.value.update?.let(::handOver)
+
+    fun installOfficial() {
+        _state.value.official?.let(::handOver)
+        forgetOfficial()
+    }
+
     /** Downloads if needed, checks the file every time, and opens it in the Pebble app. */
-    fun install() {
-        val release = _state.value.update ?: return
+    private fun handOver(release: Release) {
         if (_state.value.busy) return
         _state.update { it.copy(progress = 0f, problem = null) }
         viewModelScope.launch {
@@ -96,7 +129,9 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setInstalled() {
-        _state.value.update?.let(settings::setInstalled)
+        val handedOver = _state.value.handedOverTag
+        if (handedOver != null && isOfficial(handedOver)) settings.setWentBack()
+        else _state.value.update?.let(settings::setInstalled)
         refresh()
     }
 
@@ -112,7 +147,8 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
                 installedTag = settings.installedTag,
                 includeTests = settings.includeTests,
                 update = update,
-                handedOver = update != null && update.tag == settings.handedOverTag,
+                handedOverTag = settings.handedOverTag
+                    ?.takeIf { tag -> isOfficial(tag) || tag == update?.tag },
             )
         }
     }

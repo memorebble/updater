@@ -11,9 +11,14 @@ class HttpException(val status: Int) : IOException("HTTP $status")
 open class GitHub(private val api: String = Source.API) {
 
     open fun releases(): List<Release> =
-        get("$api/repos/${Source.REPO}/releases?per_page=30") { connection ->
-            parseReleases(connection.inputStream.use { it.readBytes() }.decodeToString())
-        }
+        parseReleases(list("$api/repos/${Source.REPO}/releases?per_page=30"))
+
+    /** Fewer, as each of these has over a hundred files. */
+    open fun officialReleases(): List<Release> =
+        parseOfficialReleases(list("$api/repos/${Source.OFFICIAL_REPO}/releases?per_page=8"))
+
+    private fun list(url: String): String =
+        get(url) { connection -> connection.inputStream.use { it.readBytes() }.decodeToString() }
 
     /** Downloads into a side file first, so [target] is only ever a complete, checked file. */
     open fun download(release: Release, target: File, onProgress: (Float) -> Unit = {}) {

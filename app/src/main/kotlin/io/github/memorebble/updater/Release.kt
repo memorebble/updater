@@ -9,6 +9,10 @@ object Source {
     const val API = "https://api.github.com"
     const val DOWNLOADS = "https://github.com/$REPO/releases/download/"
 
+    /** Where the way back comes from. */
+    const val OFFICIAL_REPO = "coredevices/PebbleOS"
+    const val OFFICIAL_DOWNLOADS = "https://github.com/$OFFICIAL_REPO/releases/download/"
+
     const val PRIVACY = "https://memorebble.github.io/privacy.html"
     const val CODE = "https://github.com/memorebble/updater"
 
@@ -32,26 +36,35 @@ data class Release(
 /** Versions end in `-mrl`, and in `-memorebble` before build 14. */
 private val TAG = Regex("""v\d+\.\d+\.\d+-(mrl|memorebble)[.\d]*""")
 private val FILE = Regex("""memorebble_[A-Za-z0-9.\-]+_pvt_both_slots\.pbz""")
+private val OFFICIAL_TAG = Regex("""v(\d{1,6})\.(\d{1,6})\.(\d{1,6})""")
+private val OFFICIAL_FILE = Regex("""normal_${Source.HARDWARE}_v[\d.]+\.pbz""")
 private val DIGEST = Regex("""sha256:([0-9a-f]{64})""")
 private const val MAX_NOTES = 4000
 
 /** Reads GitHub's list of releases, leaving out everything that isn't a complete Memorebble one. */
-fun parseReleases(json: String): List<Release> {
+fun parseReleases(json: String): List<Release> = parse(json, TAG, FILE, Source.DOWNLOADS)
+
+/** The same for the official PebbleOS. */
+fun parseOfficialReleases(json: String): List<Release> =
+    parse(json, OFFICIAL_TAG, OFFICIAL_FILE, Source.OFFICIAL_DOWNLOADS)
+
+private fun parse(json: String, tags: Regex, files: Regex, downloads: String): List<Release> {
     val list = JSONArray(json)
-    return (0 until list.length()).mapNotNull { parseRelease(list.getJSONObject(it)) }
+    return (0 until list.length())
+        .mapNotNull { parseRelease(list.getJSONObject(it), tags, files, downloads) }
 }
 
-private fun parseRelease(json: JSONObject): Release? {
+private fun parseRelease(json: JSONObject, tags: Regex, files: Regex, downloads: String): Release? {
     val tag = json.optString("tag_name")
-    if (json.optBoolean("draft") || !TAG.matches(tag)) return null
+    if (json.optBoolean("draft") || !tags.matches(tag)) return null
     val publishedAt = json.optString("published_at").takeIf { it.length == 20 } ?: return null
     val assets = json.optJSONArray("assets") ?: return null
     val file = (0 until assets.length()).map { assets.getJSONObject(it) }
-        .singleOrNull { FILE.matches(it.optString("name")) } ?: return null
+        .singleOrNull { files.matches(it.optString("name")) } ?: return null
     val url = file.optString("browser_download_url")
     val size = file.optLong("size")
     val sha256 = DIGEST.matchEntire(file.optString("digest"))?.groupValues?.get(1) ?: return null
-    if (!url.startsWith(Source.DOWNLOADS, ignoreCase = true)) return null
+    if (!url.startsWith(downloads, ignoreCase = true)) return null
     if (size !in 1..Source.MAX_FILE_BYTES) return null
     return Release(
         tag = tag,
@@ -73,3 +86,14 @@ fun pickUpdate(releases: List<Release>, includeTests: Boolean, installedAt: Stri
     releases.filter { includeTests || !it.isTest }
         .maxByOrNull { it.publishedAt }
         ?.takeIf { installedAt == null || it.publishedAt > installedAt }
+
+fun isOfficial(tag: String): Boolean = OFFICIAL_TAG.matches(tag)
+
+/** The highest version. Fixes for an older one can come out after a newer one. */
+fun pickOfficial(releases: List<Release>): Release? =
+    releases.filter { !it.isTest }.maxWithOrNull(
+        compareBy({ it.versionPart(1) }, { it.versionPart(2) }, { it.versionPart(3) })
+    )
+
+private fun Release.versionPart(index: Int): Int =
+    OFFICIAL_TAG.matchEntire(tag)!!.groupValues[index].toInt()

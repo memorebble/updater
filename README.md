@@ -49,6 +49,8 @@ This is an unofficial project. It isn't connected with Pebble or Core Devices.
   itself.
 - **Checked files:** before a file opens, the app checks that it is complete, unchanged and meant for
   your watch. The Pebble app then does the installing.
+- **Way back:** once Memorebble is on your watch, **Go back to PebbleOS** gets the official firmware
+  from [PebbleOS](https://github.com/coredevices/PebbleOS/releases) and checks it the same way.
 
 It has no accounts, ads or tracking. See the [privacy policy](https://memorebble.github.io/privacy.html).
 

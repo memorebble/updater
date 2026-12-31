@@ -29,4 +29,12 @@ class Settings(context: Context) {
         putString("installedAt", release.publishedAt)
         remove("handedOverTag")
     }
+
+    /** The official firmware is back on the watch. The version just left isn't announced again. */
+    fun setWentBack() = prefs.edit {
+        putString("notifiedTag", installedTag)
+        remove("installedTag")
+        remove("installedAt")
+        remove("handedOverTag")
+    }
 }

@@ -75,23 +75,34 @@ fun UpdaterScreen(
     onInstalled: () -> Unit,
     onNotInstalled: () -> Unit,
     onIncludeTests: (Boolean) -> Unit,
+    onFindOfficial: () -> Unit,
+    onInstallOfficial: () -> Unit,
+    onForgetOfficial: () -> Unit,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     var inSettings by rememberSaveable { mutableStateOf(false) }
     UpdaterTheme {
         Surface(Modifier.fillMaxSize()) {
             when {
-                state.handedOver -> ResultScreen(state, onInstalled, onNotInstalled)
+                state.handedOverTag != null ->
+                    ResultScreen(state.handedOverTag, onInstalled, onNotInstalled)
+                state.official != null -> {
+                    BackHandler(onBack = onForgetOfficial)
+                    ConfirmScreen(onInstallOfficial, onForgetOfficial, state.official.tag)
+                }
                 confirming && state.update != null -> {
                     BackHandler { confirming = false }
                     ConfirmScreen({ confirming = false; onInstall() }, { confirming = false })
                 }
                 inSettings -> {
                     BackHandler { inSettings = false }
-                    SettingsScreen(state, { inSettings = false }, onInstalled, onIncludeTests)
+                    SettingsScreen(
+                        state, { inSettings = false }, onInstalled, onIncludeTests, onFindOfficial,
+                    )
                 }
                 else -> HomeScreen(
                     state, preview, onCheck, { confirming = true }, { inSettings = true },
+                    onFindOfficial,
                 )
             }
         }
@@ -143,6 +154,7 @@ private fun HomeScreen(
     onCheck: () -> Unit,
     onInstall: () -> Unit,
     onSettings: () -> Unit,
+    onGoBack: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.TopCenter) {
     val fits = maxHeight >= 600.dp * LocalDensity.current.fontScale
     val lowPageZoom = with(LocalDensity.current) {
@@ -168,7 +180,7 @@ private fun HomeScreen(
             Box(Modifier.padding(16.dp)) { WatchPreview(preview, watch, lowPageZoom) }
         }
         Hint(watch, preview::playDemo)
-        BottomBar { UpdateBar(state, onCheck, onInstall) }
+        BottomBar { UpdateBar(state, onCheck, onInstall, onGoBack) }
     }
 }
 
@@ -223,7 +235,12 @@ private fun Hint(watch: PreviewState, onPlayDemo: () -> Unit) = Column(
 }
 
 @Composable
-private fun ColumnScope.UpdateBar(state: UiState, onCheck: () -> Unit, onInstall: () -> Unit) {
+private fun ColumnScope.UpdateBar(
+    state: UiState,
+    onCheck: () -> Unit,
+    onInstall: () -> Unit,
+    onGoBack: () -> Unit,
+) {
     state.problem?.let { ProblemText(it) }
     val release = state.update
     if (release == null) {
@@ -238,7 +255,19 @@ private fun ColumnScope.UpdateBar(state: UiState, onCheck: () -> Unit, onInstall
                 state.installedTag?.let { Detail(stringResource(R.string.installed, it)) }
             }
         }
+        if (state.progress != null) {
+            Progress(state.progress)
+            return
+        }
         LineButton(if (state.checking) R.string.checking else R.string.check, onCheck, !state.busy)
+        if (state.installedTag != null) {
+            TextButton(
+                onGoBack, Modifier.fillMaxWidth().heightIn(min = 48.dp), !state.busy,
+                colors = textColors(),
+            ) {
+                Text(stringResource(R.string.go_back), textAlign = TextAlign.Center)
+            }
+        }
         return
     }
     Column {
@@ -255,15 +284,20 @@ private fun ColumnScope.UpdateBar(state: UiState, onCheck: () -> Unit, onInstall
         )
     }
     if (state.progress != null) {
-        Text(stringResource(R.string.downloading), style = MaterialTheme.typography.labelMedium)
-        LinearProgressIndicator(
-            { state.progress },
-            Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            trackColor = MaterialTheme.colorScheme.primaryContainer,
-        )
+        Progress(state.progress)
     } else {
         MainButton(R.string.install, onInstall, enabled = !state.busy)
     }
+}
+
+@Composable
+private fun Progress(progress: Float) {
+    Text(stringResource(R.string.downloading), style = MaterialTheme.typography.labelMedium)
+    LinearProgressIndicator(
+        { progress },
+        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        trackColor = MaterialTheme.colorScheme.primaryContainer,
+    )
 }
 
 @Composable
@@ -272,6 +306,7 @@ private fun SettingsScreen(
     onBack: () -> Unit,
     onInstalled: () -> Unit,
     onIncludeTests: (Boolean) -> Unit,
+    onGoBack: () -> Unit,
 ) = Column(
     Modifier.fillMaxSize().safeDrawingPadding().wrapContentWidth().widthIn(max = 480.dp)
         .verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
@@ -315,6 +350,15 @@ private fun SettingsScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
         )
     }
+    if (state.installedTag != null) {
+        HorizontalDivider(line, color = MaterialTheme.colorScheme.outlineVariant)
+        TwoLines(
+            stringResource(R.string.go_back), stringResource(R.string.go_back_detail),
+            Modifier.fillMaxWidth()
+                .clickable(enabled = !state.busy, role = Role.Button) { onBack(); onGoBack() }
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+        )
+    }
     HorizontalDivider(line, color = MaterialTheme.colorScheme.outlineVariant)
     TwoLines(
         stringResource(R.string.about_title), stringResource(R.string.about, appVersion()),
@@ -343,18 +387,26 @@ private fun UriHandler.openOrIgnore(link: String) {
 }
 
 @Composable
-private fun ConfirmScreen(onContinue: () -> Unit, onCancel: () -> Unit) = Page(
-    stringResource(R.string.confirm_title),
+private fun ConfirmScreen(
+    onContinue: () -> Unit,
+    onCancel: () -> Unit,
+    /** Going back to this version of the official firmware. */
+    official: String? = null,
+) = Page(
+    stringResource(if (official == null) R.string.confirm_title else R.string.go_back),
     bottom = {
         MainButton(R.string.confirm_yes, onContinue)
         LineButton(R.string.cancel, onCancel)
     },
 ) {
-    listOf(
+    if (official != null) {
+        Text(stringResource(R.string.go_back_text, official), style = MaterialTheme.typography.bodyLarge)
+    }
+    listOfNotNull(
         R.string.confirm_watch to R.string.confirm_watch_detail,
         R.string.confirm_others to R.string.confirm_others_detail,
         R.string.confirm_charge to R.string.confirm_charge_detail,
-        R.string.confirm_way_back to R.string.confirm_way_back_detail,
+        (R.string.confirm_way_back to R.string.confirm_way_back_detail).takeIf { official == null },
     ).forEachIndexed { index, (title, detail) ->
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(
@@ -375,14 +427,15 @@ private fun ConfirmScreen(onContinue: () -> Unit, onCancel: () -> Unit) = Page(
             .background(MaterialTheme.colorScheme.primaryContainer, corner).padding(16.dp),
     ) {
         TwoLines(
-            stringResource(R.string.confirm_risk), stringResource(R.string.confirm_risk_detail),
+            stringResource(if (official == null) R.string.confirm_risk else R.string.go_back_risk),
+            stringResource(R.string.confirm_risk_detail),
             color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
     }
 }
 
 @Composable
-private fun ResultScreen(state: UiState, onInstalled: () -> Unit, onNotInstalled: () -> Unit) = Page(
+private fun ResultScreen(tag: String, onInstalled: () -> Unit, onNotInstalled: () -> Unit) = Page(
     stringResource(R.string.result_title),
     bottom = {
         MainButton(R.string.result_yes, onInstalled)
@@ -390,7 +443,7 @@ private fun ResultScreen(state: UiState, onInstalled: () -> Unit, onNotInstalled
     },
 ) {
     Text(
-        stringResource(R.string.result_text, state.update?.tag.orEmpty()),
+        stringResource(R.string.result_text, tag),
         style = MaterialTheme.typography.bodyLarge,
     )
     Text(

@@ -53,4 +53,12 @@ fun releaseJson(
     {"name": "$name", "size": $size, "digest": $digest, "browser_download_url": "$url"},
     {"name": "notes.txt", "size": 3, "digest": null, "browser_download_url": "x"}]}"""
 
+const val OFFICIAL_TAG = "v4.48.5"
+
+fun officialJson(file: ByteArray = bundle(OFFICIAL_TAG), tag: String = OFFICIAL_TAG, prerelease: Boolean = false) =
+    releaseJson(
+        file, tag, prerelease = prerelease, name = "normal_obelix_pvt_$tag.pbz",
+        url = "${Source.OFFICIAL_DOWNLOADS}$tag/normal_obelix_pvt_$tag.pbz",
+    )
+
 fun release(file: ByteArray = bundle()) = parseReleases("[${releaseJson(file)}]").single()

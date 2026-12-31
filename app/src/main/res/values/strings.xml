@@ -50,6 +50,10 @@
     <string name="already_installed">I already have this version</string>
     <string name="cancel">Cancel</string>
     <string name="confirm_title">Before you install</string>
+    <string name="go_back">Go back to PebbleOS</string>
+    <string name="go_back_detail">Replace Memorebble with the official firmware.</string>
+    <string name="go_back_text">This replaces Memorebble with the official PebbleOS %1$s. The app downloads it from PebbleOS on GitHub and checks it first.</string>
+    <string name="go_back_risk">If something goes wrong</string>
     <string name="result_title">Did it install?</string>
     <string name="result_text">Once the watch has restarted, look at Settings, System, Information. It should show %1$s.</string>
     <string name="result_yes">Yes, it shows that version</string>

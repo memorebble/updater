@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
                 onInstalled = model::setInstalled,
                 onNotInstalled = model::setNotInstalled,
                 onIncludeTests = model::setIncludeTests,
+                onFindOfficial = model::findOfficial,
+                onInstallOfficial = model::installOfficial,
+                onForgetOfficial = model::forgetOfficial,
             )
         }
     }

@@ -50,6 +50,12 @@ private class FakeGitHub(
     var error: IOException? = null,
 ) : GitHub() {
     var downloads = 0
+    var official = "[]"
+
+    override fun officialReleases(): List<Release> {
+        error?.let { throw it }
+        return parseOfficialReleases(official)
+    }
 
     override fun releases(): List<Release> {
         error?.let { throw it }
@@ -186,6 +192,70 @@ class AppTest {
         text(R.string.up_to_date).assertExists()
         assertEquals(SAMPLE_TAG, Settings(app).installedTag)
         screenshot("6-up-to-date")
+    }
+
+    private fun installMemorebble() {
+        check("[${releaseJson(github.file)}]")
+        text(R.string.go_back).assertDoesNotExist()
+        startInstall()
+        tap(R.string.result_yes)
+        checkNotNull(openedFile())
+        github.file = bundle(OFFICIAL_TAG)
+        github.official = "[${officialJson()}]"
+    }
+
+    @Test
+    fun goesBackToTheOfficialFirmware() {
+        installMemorebble()
+        screenshot("12-installed")
+        tap(R.string.go_back)
+        text(R.string.go_back_text, OFFICIAL_TAG).assertExists()
+        assertEquals("nothing is downloaded before the answer", 1, github.downloads)
+        screenshot("13-go-back")
+        tap(R.string.cancel)
+        text(R.string.up_to_date).assertExists()
+
+        tap(R.string.go_back)
+        tap(R.string.confirm_yes)
+        assertEquals("normal_obelix_pvt_v4.48.5.pbz", openedFile()?.data?.lastPathSegment)
+        text(R.string.result_text, OFFICIAL_TAG).assertExists()
+        screenshot("14-went-back")
+        // The question is still there after a restart.
+        compose.activityRule.scenario.recreate()
+        text(R.string.result_text, OFFICIAL_TAG).assertExists()
+        tap(R.string.result_no)
+        assertEquals(SAMPLE_TAG, Settings(app).installedTag)
+
+        openSettings()
+        screenshot("15-settings-installed")
+        tap(R.string.go_back)
+        tap(R.string.confirm_yes)
+        tap(R.string.result_yes)
+        assertNull(Settings(app).installedTag)
+        text(R.string.go_back).assertDoesNotExist()
+        text(R.string.ready, SAMPLE_TAG).assertExists()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        runWorker()
+        assertEquals(0, shadowOf(app.getSystemService(NotificationManager::class.java)).size())
+    }
+
+    @Test
+    fun explainsWhenTheOfficialFirmwareCantBeHad() {
+        installMemorebble()
+        github.official = "[]"
+        tap(R.string.go_back)
+        text(R.string.problem_answer).assertExists()
+        github.error = IOException()
+        tap(R.string.go_back)
+        text(R.string.problem_offline).assertExists()
+        github.error = null
+        github.official = "[${officialJson()}]"
+        github.file = bundle()
+        tap(R.string.go_back)
+        tap(R.string.confirm_yes)
+        text(R.string.problem_file).assertExists()
+        assertNull(openedFile())
+        assertEquals(SAMPLE_TAG, Settings(app).installedTag)
     }
 
     private fun watch(memorebble: Boolean, live: Boolean) = compose.onNodeWithContentDescription(

@@ -46,6 +46,26 @@ class ReleaseTest {
     }
 
     @Test
+    fun picksTheHighestOfficialVersion() {
+        fun official(vararg json: String) = parseOfficialReleases(json.joinToString(",", "[", "]"))
+        val all = official(
+            officialJson(tag = "v4.48.5"),
+            officialJson(tag = "v4.48.10"),
+            officialJson(tag = "v4.9.99"),
+            officialJson(tag = "v4.50.0", prerelease = true),
+            releaseJson(),
+            officialJson(tag = "v4.49.0-rc1"),
+            releaseJson(tag = "v4.49.1", url = "https://example.com/x", name = "normal_obelix_pvt_v4.49.1.pbz"),
+            releaseJson(tag = "v4.49.2", url = Source.OFFICIAL_DOWNLOADS, name = "normal_obelix_pvt_v4.49.2_slot0.pbz"),
+            releaseJson(tag = "v4.49.3", url = Source.OFFICIAL_DOWNLOADS, name = "normal_obelix_pvt2_v4.49.3.pbz"),
+            releaseJson(tag = "v4.49.4", url = Source.OFFICIAL_DOWNLOADS, name = "recovery_obelix_pvt_v4.49.4.pbz"),
+        )
+        assertEquals(listOf("v4.48.5", "v4.48.10", "v4.9.99", "v4.50.0"), all.map { it.tag })
+        assertEquals("v4.48.10", pickOfficial(all)?.tag)
+        assertNull(pickOfficial(emptyList()))
+    }
+
+    @Test
     fun rejectsAnswersThatAreNotAList() {
         assertThrows(JSONException::class.java) { parseReleases("{\"message\": \"no\"}") }
         assertThrows(JSONException::class.java) { parseReleases("<html>") }
