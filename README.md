@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://github.com/memorebble/updater/releases"><img src="https://img.shields.io/github/v/release/memorebble/updater?include_prereleases&label=app&color=FA4A36" alt="Newest app version"></a>
   <a href="https://github.com/memorebble/memorebble-os/releases"><img src="https://img.shields.io/github/v/release/memorebble/memorebble-os?include_prereleases&label=firmware&color=FA4A36" alt="Newest firmware"></a>
+  <a href="https://github.com/memorebble/updater/actions/workflows/release.yml"><img src="https://github.com/memorebble/updater/actions/workflows/release.yml/badge.svg" alt="Release build"></a>
   <a href="#install"><img src="https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white" alt="Android 8 or later"></a>
   <a href="https://memorebble.github.io/privacy.html"><img src="https://img.shields.io/badge/ads%20and%20tracking-none-brightgreen" alt="No ads or tracking"></a>
 </p>
@@ -64,6 +65,13 @@ You need JDK 21 and the Android SDK.
 The live watch runs QEMU with the real firmware. The [emulator](emulator/README.md) folder has the
 changes, the build scripts and how to update it.
 
+## Release the app
+
+Raise `versionCode` and `versionName` in [build.gradle.kts](app/build.gradle.kts) and describe the
+changes in [release-notes.md](.github/release-notes.md). Then open **Actions**, **Release**,
+**Run workflow**. GitHub tests, builds, signs and publishes the app. It needs the repository secrets
+`SIGNING_KEY`, the key file in base64, and `SIGNING_PASSWORD`.
+
 ## Publish a firmware release
 
 The app reads the releases of [memorebble/memorebble-os](https://github.com/memorebble/memorebble-os/releases).
@@ -72,8 +80,7 @@ It shows one only if:
 - the tag looks like `v4.48.5-mrl.15`, and the firmware was built with that tag,
 - it has exactly one file named like `memorebble_v4.48.5-mrl.15_pvt_both_slots.pbz`.
 
-Mark a release as a pre-release until it has worked on a real watch. The app then offers it only to
-people who turned on **Show test versions**.
+The app offers a pre-release only to people who turned on **Show test versions**.
 
 ## Licences
 
