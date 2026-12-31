@@ -17,11 +17,19 @@ open class GitHub(private val api: String = Source.API) {
     open fun officialReleases(): List<Release> =
         parseOfficialReleases(list("$api/repos/${Source.OFFICIAL_REPO}/releases?per_page=8"))
 
+    open fun appReleases(): List<Release> =
+        parseAppReleases(list("$api/repos/${Source.APP_REPO}/releases?per_page=10"))
+
     private fun list(url: String): String =
         get(url) { connection -> connection.inputStream.use { it.readBytes() }.decodeToString() }
 
-    /** Downloads into a side file first, so [target] is only ever a complete, checked file. */
-    open fun download(release: Release, target: File, onProgress: (Float) -> Unit = {}) {
+    /** Downloads into a side file first, so [target] is only ever a complete file that [check] accepts. */
+    open fun download(
+        release: Release,
+        target: File,
+        check: (File) -> Unit = { verifyFirmware(it, release) },
+        onProgress: (Float) -> Unit = {},
+    ) {
         val partial = File(target.path + ".part")
         try {
             get(release.url) { connection ->
@@ -33,14 +41,14 @@ open class GitHub(private val api: String = Source.API) {
                             val count = input.read(buffer)
                             if (count < 0) break
                             done += count
-                            if (done > release.size) throw BadFirmwareException("too long")
+                            if (done > release.size) throw BadFileException("too long")
                             output.write(buffer, 0, count)
                             onProgress(done.toFloat() / release.size)
                         }
                     }
                 }
             }
-            verifyFirmware(partial, release)
+            check(partial)
             if (!partial.renameTo(target)) throw IOException("can't save the file")
         } finally {
             partial.delete()

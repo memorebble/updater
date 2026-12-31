@@ -61,4 +61,9 @@ fun officialJson(file: ByteArray = bundle(OFFICIAL_TAG), tag: String = OFFICIAL_
         url = "${Source.OFFICIAL_DOWNLOADS}$tag/normal_obelix_pvt_$tag.pbz",
     )
 
+fun appJson(file: ByteArray, version: String = "99.0.0", prerelease: Boolean = false) = releaseJson(
+    file, "v$version", prerelease = prerelease, name = "memorebble.apk",
+    url = "${Source.APP_DOWNLOADS}v$version/memorebble.apk",
+)
+
 fun release(file: ByteArray = bundle()) = parseReleases("[${releaseJson(file)}]").single()

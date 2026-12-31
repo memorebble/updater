@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
+import java.io.File
 import java.io.IOException
 
-enum class Problem { Offline, GitHubBusy, GitHubAnswer, BadFile, NoPebbleApp }
+enum class Problem { Offline, GitHubBusy, GitHubAnswer, BadFile, NoPebbleApp, BadAppFile, NoInstaller }
 
 data class UiState(
     val installedTag: String? = null,
@@ -27,8 +28,15 @@ data class UiState(
     /** The version handed to the Pebble app, until the user says how it went. */
     val handedOverTag: String? = null,
     val problem: Problem? = null,
+    /** The version of this app. */
+    val appVersion: String = "",
+    val appUpdate: Release? = null,
+    /** 0 to 1 while downloading [appUpdate]. */
+    val appProgress: Float? = null,
+    /** What went wrong with [appUpdate]. */
+    val appProblem: Problem? = null,
 ) {
-    val busy get() = checking || progress != null
+    val busy get() = checking || progress != null || appProgress != null
 }
 
 class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
@@ -41,6 +49,7 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
             installedTag = settings.installedTag,
             includeTests = settings.includeTests,
             handedOverTag = settings.handedOverTag?.takeIf(::isOfficial),
+            appVersion = AppUpdate.installedVersion(app),
         )
     )
     val state: StateFlow<UiState> = _state
@@ -51,9 +60,13 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
 
     fun check() {
         if (_state.value.busy) return
-        _state.update { it.copy(checking = true, problem = null) }
+        _state.update { it.copy(checking = true, problem = null, appProblem = null) }
         viewModelScope.launch {
-            val problem = attempt { releases = withContext(Dispatchers.IO) { github.releases() } }
+            val problem = attempt {
+                releases = withContext(Dispatchers.IO) { github.releases() }
+                val app = withContext(Dispatchers.IO) { github.appReleases() }
+                _state.update { it.copy(appUpdate = pickAppUpdate(app, it.appVersion)) }
+            }
             _state.update {
                 it.copy(checking = false, checked = it.checked || problem == null, problem = problem)
             }
@@ -73,7 +86,7 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var found: Release? = null
             val problem = attempt {
-                found = pickOfficial(withContext(Dispatchers.IO) { github.officialReleases() })
+                found = pickHighest(withContext(Dispatchers.IO) { github.officialReleases() })
             }
             _state.update {
                 it.copy(
@@ -102,7 +115,11 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
             val file = PebbleApp.firmwareFile(getApplication(), release)
             var opened = false
             val problem = attempt {
-                withContext(Dispatchers.IO) { fetch(release, file) }
+                withContext(Dispatchers.IO) {
+                    fetch(release, file, { verifyFirmware(it, release) }) { done ->
+                        _state.update { it.copy(progress = done) }
+                    }
+                }
                 opened = PebbleApp.open(getApplication(), file)
             }
             if (opened) settings.handedOverTag = release.tag
@@ -116,16 +133,46 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun fetch(release: Release, file: java.io.File) {
+    /** Updates this app: downloads and checks the file, and opens it in Android's installer. */
+    fun updateApp() {
+        val release = _state.value.appUpdate ?: return
+        if (_state.value.busy) return
+        _state.update { it.copy(appProgress = 0f, appProblem = null) }
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val file = AppUpdate.file(app, release)
+            var opened = false
+            val problem = attempt {
+                withContext(Dispatchers.IO) {
+                    fetch(release, file, { AppUpdate.verify(app, it, release) }) { done ->
+                        _state.update { it.copy(appProgress = done) }
+                    }
+                }
+                opened = AppUpdate.open(app, file)
+            }
+            _state.update {
+                it.copy(
+                    appProgress = null,
+                    appProblem = when (problem) {
+                        null -> Problem.NoInstaller.takeIf { !opened }
+                        Problem.BadFile -> Problem.BadAppFile
+                        else -> problem
+                    },
+                )
+            }
+        }
+    }
+
+    private fun fetch(release: Release, file: File, check: (File) -> Unit, onProgress: (Float) -> Unit) {
         file.parentFile?.listFiles()?.filter { it != file }?.forEach { it.delete() }
         if (file.exists()) {
             try {
-                return verifyFirmware(file, release)
-            } catch (_: BadFirmwareException) {
+                return check(file)
+            } catch (_: BadFileException) {
                 file.delete()
             }
         }
-        github.download(release, file) { done -> _state.update { it.copy(progress = done) } }
+        github.download(release, file, check, onProgress)
     }
 
     fun setInstalled() {
@@ -156,7 +203,7 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun attempt(block: suspend () -> Unit): Problem? = try {
         block()
         null
-    } catch (_: BadFirmwareException) {
+    } catch (_: BadFileException) {
         Problem.BadFile
     } catch (e: HttpException) {
         if (e.status == 403 || e.status == 429) Problem.GitHubBusy else Problem.GitHubAnswer

@@ -61,8 +61,26 @@ class ReleaseTest {
             releaseJson(tag = "v4.49.4", url = Source.OFFICIAL_DOWNLOADS, name = "recovery_obelix_pvt_v4.49.4.pbz"),
         )
         assertEquals(listOf("v4.48.5", "v4.48.10", "v4.9.99", "v4.50.0"), all.map { it.tag })
-        assertEquals("v4.48.10", pickOfficial(all)?.tag)
-        assertNull(pickOfficial(emptyList()))
+        assertEquals("v4.48.10", pickHighest(all)?.tag)
+        assertNull(pickHighest(emptyList()))
+    }
+
+    @Test
+    fun updatesTheAppOnlyToANewerVersion() {
+        val file = ByteArray(3)
+        val all = parseAppReleases(
+            listOf(
+                appJson(file, "0.4.9"),
+                appJson(file, "0.4.10"),
+                appJson(file, "0.5.0", prerelease = true),
+                releaseJson(tag = "v0.6.0", url = Source.APP_DOWNLOADS, name = "memorebble-0.6.0.apk"),
+                releaseJson(tag = "v0.6.1", url = Source.DOWNLOADS, name = "memorebble.apk"),
+            ).joinToString(",", "[", "]")
+        )
+        assertEquals("0.4.10", pickAppUpdate(all, "0.4.9")?.version)
+        assertNull(pickAppUpdate(all, "0.4.10"))
+        assertNull(pickAppUpdate(all, "0.5.0"))
+        assertNull(pickAppUpdate(emptyList(), "0.4.9"))
     }
 
     @Test

@@ -49,7 +49,7 @@ class DownloadTest {
     }
 
     private fun assertRejected(served: ByteArray, published: ByteArray = served) {
-        assertThrows(BadFirmwareException::class.java) { download(served, published) }
+        assertThrows(BadFileException::class.java) { download(served, published) }
         assertFalse(folder.root.resolve("firmware.pbz").exists())
     }
 

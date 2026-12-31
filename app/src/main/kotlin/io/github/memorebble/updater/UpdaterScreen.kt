@@ -50,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -78,6 +77,7 @@ fun UpdaterScreen(
     onFindOfficial: () -> Unit,
     onInstallOfficial: () -> Unit,
     onForgetOfficial: () -> Unit,
+    onUpdateApp: () -> Unit,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     var inSettings by rememberSaveable { mutableStateOf(false) }
@@ -98,11 +98,12 @@ fun UpdaterScreen(
                     BackHandler { inSettings = false }
                     SettingsScreen(
                         state, { inSettings = false }, onInstalled, onIncludeTests, onFindOfficial,
+                        onUpdateApp,
                     )
                 }
                 else -> HomeScreen(
                     state, preview, onCheck, { confirming = true }, { inSettings = true },
-                    onFindOfficial,
+                    onFindOfficial, onUpdateApp,
                 )
             }
         }
@@ -155,8 +156,9 @@ private fun HomeScreen(
     onInstall: () -> Unit,
     onSettings: () -> Unit,
     onGoBack: () -> Unit,
+    onUpdateApp: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.TopCenter) {
-    val fits = maxHeight >= 600.dp * LocalDensity.current.fontScale
+    val fits = maxHeight >= (if (state.appUpdate == null) 600.dp else 664.dp) * LocalDensity.current.fontScale
     val lowPageZoom = with(LocalDensity.current) {
         zoomFor(constraints.maxWidth - 32.dp.roundToPx(), constraints.maxHeight * 9 / 10)
     }
@@ -167,6 +169,7 @@ private fun HomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Header(onSettings)
+        state.appUpdate?.let { AppUpdateBar(state, it, onUpdateApp) }
         VersionSwitch(watch.memorebble, preview::setMemorebble)
         if (fits) {
             // Room at the sides keeps swipes on the watch apart from the phone's own.
@@ -198,6 +201,40 @@ private fun Header(onSettings: () -> Unit) = Row(
     )
     IconButton(onSettings, Modifier.size(48.dp)) {
         Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+    }
+}
+
+/** Shown only while there is a newer version of this app. */
+@Composable
+private fun AppUpdateBar(state: UiState, update: Release, onUpdate: () -> Unit) = Row(
+    Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp).fillMaxWidth()
+        .background(MaterialTheme.colorScheme.primaryContainer, corner)
+        .heightIn(min = 56.dp).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    val color = MaterialTheme.colorScheme.onPrimaryContainer
+    if (state.appProgress != null) {
+        Column(Modifier.weight(1f).padding(end = 8.dp), Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.app_update_loading, update.version),
+                color = color, style = MaterialTheme.typography.titleMedium,
+            )
+            LinearProgressIndicator(
+                { state.appProgress }, Modifier.fillMaxWidth(),
+                trackColor = MaterialTheme.colorScheme.surface,
+            )
+        }
+    } else {
+        TwoLines(
+            stringResource(R.string.app_update, update.version),
+            state.appProblem?.let { stringResource(it.text) }
+                ?: stringResource(R.string.app_update_detail, state.appVersion),
+            Modifier.weight(1f), color,
+        )
+        Button(onUpdate, Modifier.heightIn(min = 48.dp), !state.busy, RoundedCornerShape(9.dp)) {
+            Text(stringResource(R.string.app_update_button))
+        }
     }
 }
 
@@ -307,6 +344,7 @@ private fun SettingsScreen(
     onInstalled: () -> Unit,
     onIncludeTests: (Boolean) -> Unit,
     onGoBack: () -> Unit,
+    onUpdateApp: () -> Unit,
 ) = Column(
     Modifier.fillMaxSize().safeDrawingPadding().wrapContentWidth().widthIn(max = 480.dp)
         .verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
@@ -324,6 +362,17 @@ private fun SettingsScreen(
             style = MaterialTheme.typography.headlineMedium,
         )
     }
+    val line = Modifier.padding(horizontal = 20.dp)
+    state.appUpdate?.let {
+        TwoLines(
+            stringResource(R.string.app_update_setting),
+            stringResource(R.string.app_update_setting_detail, it.version, state.appVersion),
+            Modifier.fillMaxWidth()
+                .clickable(enabled = !state.busy, role = Role.Button) { onBack(); onUpdateApp() }
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+        )
+        HorizontalDivider(line, color = MaterialTheme.colorScheme.outlineVariant)
+    }
     Row(
         Modifier.fillMaxWidth().toggleable(
             value = state.includeTests,
@@ -340,7 +389,6 @@ private fun SettingsScreen(
         )
         Switch(state.includeTests, onCheckedChange = null, enabled = !state.busy)
     }
-    val line = Modifier.padding(horizontal = 20.dp)
     state.update?.let {
         HorizontalDivider(line, color = MaterialTheme.colorScheme.outlineVariant)
         TwoLines(
@@ -361,7 +409,7 @@ private fun SettingsScreen(
     }
     HorizontalDivider(line, color = MaterialTheme.colorScheme.outlineVariant)
     TwoLines(
-        stringResource(R.string.about_title), stringResource(R.string.about, appVersion()),
+        stringResource(R.string.about_title), stringResource(R.string.about, state.appVersion),
         Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
     )
     val links = LocalUriHandler.current
@@ -499,12 +547,6 @@ private fun Detail(text: String, maxLines: Int = Int.MAX_VALUE) = Text(
 )
 
 @Composable
-private fun appVersion(): String {
-    val context = LocalContext.current
-    return context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-}
-
-@Composable
 private fun textColors() =
     ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary)
 
@@ -527,17 +569,19 @@ private fun LineButton(text: Int, onClick: () -> Unit, enabled: Boolean = true) 
 }
 
 @Composable
-private fun ProblemText(problem: Problem) {
-    val text = when (problem) {
+private fun ProblemText(problem: Problem) = Text(
+    stringResource(problem.text),
+    color = MaterialTheme.colorScheme.tertiary,
+    style = MaterialTheme.typography.labelMedium,
+)
+
+private val Problem.text
+    get() = when (this) {
         Problem.Offline -> R.string.problem_offline
         Problem.GitHubBusy -> R.string.problem_busy
         Problem.GitHubAnswer -> R.string.problem_answer
         Problem.BadFile -> R.string.problem_file
         Problem.NoPebbleApp -> R.string.problem_no_app
+        Problem.BadAppFile -> R.string.problem_app_file
+        Problem.NoInstaller -> R.string.problem_no_installer
     }
-    Text(
-        stringResource(text),
-        color = MaterialTheme.colorScheme.tertiary,
-        style = MaterialTheme.typography.labelMedium,
-    )
-}

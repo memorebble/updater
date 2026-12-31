@@ -64,5 +64,14 @@
     <string name="problem_file">The file is damaged or not for this watch, so it was not opened. Nothing was installed.</string>
     <string name="problem_no_app">The Pebble app isn\'t installed, or it didn\'t accept the file.</string>
     <string name="channel_updates">New versions</string>
+    <string name="app_update">App update %1$s</string>
+    <string name="app_update_detail">You have %1$s</string>
+    <string name="app_update_notification">New version of the Memorebble app</string>
+    <string name="app_update_button">Update</string>
+    <string name="app_update_loading">Downloading %1$s</string>
+    <string name="app_update_setting">Update the app</string>
+    <string name="app_update_setting_detail">%1$s is ready. You have %2$s.</string>
+    <string name="problem_app_file">The file is damaged, so it was not opened.</string>
+    <string name="problem_no_installer">This phone didn\'t accept the file.</string>
     <string name="notification_title">New Memorebble version</string>
 </resources>

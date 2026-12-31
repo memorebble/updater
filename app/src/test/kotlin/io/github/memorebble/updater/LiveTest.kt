@@ -51,6 +51,7 @@ class LiveTest {
             LivePreview.makePipe = ::makePipe
             CheckWorker.github = object : GitHub() {
                 override fun releases() = emptyList<Release>()
+                override fun appReleases() = emptyList<Release>()
             }
         }
 

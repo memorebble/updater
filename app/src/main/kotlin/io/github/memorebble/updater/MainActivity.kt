@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
                 onFindOfficial = model::findOfficial,
                 onInstallOfficial = model::installOfficial,
                 onForgetOfficial = model::forgetOfficial,
+                onUpdateApp = model::updateApp,
             )
         }
     }

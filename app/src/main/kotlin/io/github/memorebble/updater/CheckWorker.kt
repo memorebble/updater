@@ -27,8 +27,8 @@ import java.util.concurrent.TimeUnit
 class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val releases = try {
-            github.releases()
+        val (releases, appReleases) = try {
+            github.releases() to github.appReleases()
         } catch (_: IOException) {
             return@withContext if (runAttemptCount < 3) Result.retry() else Result.success()
         } catch (_: JSONException) {
@@ -36,13 +36,22 @@ class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         }
         val settings = Settings(applicationContext)
         val update = pickUpdate(releases, settings.includeTests, settings.installedAt)
-        if (update != null && update.tag != settings.notifiedTag && announce(update)) {
+        if (update != null && update.tag != settings.notifiedTag &&
+            announce(FIRMWARE, R.string.notification_title, update.tag)
+        ) {
             settings.notifiedTag = update.tag
+        }
+        val installed = AppUpdate.installedVersion(applicationContext)
+        val appUpdate = pickAppUpdate(appReleases, installed)
+        if (appUpdate != null && appUpdate.tag != settings.notifiedAppTag &&
+            announce(APP, R.string.app_update_notification, appUpdate.version)
+        ) {
+            settings.notifiedAppTag = appUpdate.tag
         }
         Result.success()
     }
 
-    private fun announce(release: Release): Boolean {
+    private fun announce(id: Int, title: Int, text: String): Boolean {
         val context = applicationContext
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
@@ -65,18 +74,20 @@ class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_twist)
-            .setContentTitle(context.getString(R.string.notification_title))
-            .setContentText(release.tag)
+            .setContentTitle(context.getString(title))
+            .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(context).notify(1, notification)
+        NotificationManagerCompat.from(context).notify(id, notification)
         return true
     }
 
     companion object {
         private const val CHANNEL = "updates"
         private const val NAME = "daily-check"
+        private const val FIRMWARE = 1
+        private const val APP = 2
 
         /** Replaced in tests. */
         internal var github = GitHub()

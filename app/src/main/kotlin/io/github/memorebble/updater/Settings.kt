@@ -19,6 +19,11 @@ class Settings(context: Context) {
         get() = prefs.getString("notifiedTag", null)
         set(value) = prefs.edit { putString("notifiedTag", value) }
 
+    /** The same for versions of this app. */
+    var notifiedAppTag: String?
+        get() = prefs.getString("notifiedAppTag", null)
+        set(value) = prefs.edit { putString("notifiedAppTag", value) }
+
     /** The release handed to the Pebble app, until the user says how it went. */
     var handedOverTag: String?
         get() = prefs.getString("handedOverTag", null)

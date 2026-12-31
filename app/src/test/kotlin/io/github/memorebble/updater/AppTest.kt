@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInfo
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -62,13 +63,22 @@ private class FakeGitHub(
         return parseReleases(json)
     }
 
-    override fun download(release: Release, target: File, onProgress: (Float) -> Unit) {
+    var app = "[]"
+
+    override fun appReleases(): List<Release> {
+        error?.let { throw it }
+        return parseAppReleases(app)
+    }
+
+    override fun download(
+        release: Release, target: File, check: (File) -> Unit, onProgress: (Float) -> Unit,
+    ) {
         error?.let { throw it }
         downloads++
         target.writeBytes(file)
         try {
-            verifyFirmware(target, release)
-        } catch (e: BadFirmwareException) {
+            check(target)
+        } catch (e: BadFileException) {
             target.delete()
             throw e
         }
@@ -124,8 +134,11 @@ class AppTest {
     /** Waits until the background work is over. */
     private fun settle() = compose.waitUntil(10_000) {
         shadowOf(Looper.getMainLooper()).idle()
-        listOf(R.string.checking, R.string.downloading).none {
-            compose.onAllNodesWithText(app.getString(it)).fetchSemanticsNodes().isNotEmpty()
+        listOf(
+            app.getString(R.string.checking), app.getString(R.string.downloading),
+            app.getString(R.string.app_update_loading, "99.0.0"),
+        ).none {
+            compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -192,6 +205,113 @@ class AppTest {
         text(R.string.up_to_date).assertExists()
         assertEquals(SAMPLE_TAG, Settings(app).installedTag)
         screenshot("6-up-to-date")
+    }
+
+    /** Android reads the file, so here it is told what to find in it. */
+    private fun offerApp(name: String = app.packageName, version: String = "99.0.0", code: Long = 999) {
+        github.file = "app".toByteArray()
+        github.app = "[${appJson(github.file)}]"
+        val folder = File(app.cacheDir, "app").apply { mkdirs() }
+        val info = PackageInfo().apply {
+            packageName = name
+            versionName = version
+            longVersionCode = code
+        }
+        shadowOf(app.packageManager).setPackageArchiveInfo("$folder/memorebble.apk", info)
+        shadowOf(app).checkActivities(false)
+    }
+
+    private fun installer(): Intent? = generateSequence { shadowOf(app).nextStartedActivity }
+        .firstOrNull { it.type == "application/vnd.android.package-archive" }
+
+    @Test
+    fun updatesItself() {
+        offerApp()
+        val firmware = "[${releaseJson(bundle())}]"
+        text(R.string.app_update_button).assertDoesNotExist()
+        check(firmware)
+        text(R.string.app_update, "99.0.0").assertExists()
+        screenshot("16-app-update")
+        assertEquals("nothing is downloaded by itself", 0, github.downloads)
+        tap(R.string.app_update_button)
+        val intent = checkNotNull(installer())
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertArrayEquals(
+            github.file, app.contentResolver.openInputStream(intent.data!!)!!.use { it.readBytes() },
+        )
+
+        openSettings()
+        screenshot("17-settings-app-update")
+        tap(R.string.app_update_setting)
+        checkNotNull(installer())
+        assertEquals("the checked file is used again", 1, github.downloads)
+        github.app = "[]"
+        openSettings()
+        tap(R.string.already_installed)
+        tap(R.string.check)
+        text(R.string.app_update_button).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-night-xhdpi")
+    fun showsTheAppUpdateOnASmallDarkScreen() {
+        offerApp()
+        check("[]")
+        screenshot("18-app-update-small-dark")
+        github.error = IOException()
+        tap(R.string.app_update_button)
+        text(R.string.problem_offline).assertExists()
+        screenshot("19-app-update-problem")
+        github.error = null
+        tap(R.string.app_update_button)
+        checkNotNull(installer())
+        text(R.string.problem_offline).assertDoesNotExist()
+    }
+
+    private fun refusesTheAppUpdate() {
+        check("[]")
+        tap(R.string.app_update_button)
+        text(R.string.problem_app_file).assertExists()
+        assertNull(installer())
+    }
+
+    @Test
+    fun neverOpensAnotherApp() {
+        offerApp(name = "com.example")
+        refusesTheAppUpdate()
+    }
+
+    @Test
+    fun neverOpensAnotherVersion() {
+        offerApp(version = "98.0.0")
+        refusesTheAppUpdate()
+    }
+
+    @Test
+    fun neverOpensAnOlderApp() {
+        offerApp(code = 1)
+        refusesTheAppUpdate()
+    }
+
+    @Test
+    fun neverOpensADamagedApp() {
+        offerApp()
+        github.file = "apq".toByteArray()
+        refusesTheAppUpdate()
+    }
+
+    @Test
+    fun announcesEachAppVersionOnce() {
+        offerApp()
+        val manager = app.getSystemService(NotificationManager::class.java)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        github.json = "[${releaseJson()}]"
+        runWorker()
+        assertEquals("one for the firmware, one for the app", 2, shadowOf(manager).size())
+        manager.cancelAll()
+        runWorker()
+        assertEquals(0, shadowOf(manager).size())
     }
 
     private fun installMemorebble() {

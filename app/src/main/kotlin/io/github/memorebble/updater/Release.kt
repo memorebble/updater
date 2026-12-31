@@ -13,8 +13,12 @@ object Source {
     const val OFFICIAL_REPO = "coredevices/PebbleOS"
     const val OFFICIAL_DOWNLOADS = "https://github.com/$OFFICIAL_REPO/releases/download/"
 
+    /** Where updates of this app come from. */
+    const val APP_REPO = "memorebble/updater"
+    const val APP_DOWNLOADS = "https://github.com/$APP_REPO/releases/download/"
+
     const val PRIVACY = "https://memorebble.github.io/privacy.html"
-    const val CODE = "https://github.com/memorebble/updater"
+    const val CODE = "https://github.com/$APP_REPO"
 
     /** The only watch supported for now: the first Pebble Time 2 hardware. */
     const val HARDWARE = "obelix_pvt"
@@ -31,13 +35,17 @@ data class Release(
     val url: String,
     val size: Long,
     val sha256: String,
-)
+) {
+    /** The version as this app shows its own, without the `v`. */
+    val version get() = tag.removePrefix("v")
+}
 
 /** Versions end in `-mrl`, and in `-memorebble` before build 14. */
 private val TAG = Regex("""v\d+\.\d+\.\d+-(mrl|memorebble)[.\d]*""")
 private val FILE = Regex("""memorebble_[A-Za-z0-9.\-]+_pvt_both_slots\.pbz""")
-private val OFFICIAL_TAG = Regex("""v(\d{1,6})\.(\d{1,6})\.(\d{1,6})""")
+private val PLAIN_TAG = Regex("""v(\d{1,6})\.(\d{1,6})\.(\d{1,6})""")
 private val OFFICIAL_FILE = Regex("""normal_${Source.HARDWARE}_v[\d.]+\.pbz""")
+private val APP_FILE = Regex("""memorebble\.apk""")
 private val DIGEST = Regex("""sha256:([0-9a-f]{64})""")
 private const val MAX_NOTES = 4000
 
@@ -46,7 +54,11 @@ fun parseReleases(json: String): List<Release> = parse(json, TAG, FILE, Source.D
 
 /** The same for the official PebbleOS. */
 fun parseOfficialReleases(json: String): List<Release> =
-    parse(json, OFFICIAL_TAG, OFFICIAL_FILE, Source.OFFICIAL_DOWNLOADS)
+    parse(json, PLAIN_TAG, OFFICIAL_FILE, Source.OFFICIAL_DOWNLOADS)
+
+/** The same for this app. */
+fun parseAppReleases(json: String): List<Release> =
+    parse(json, PLAIN_TAG, APP_FILE, Source.APP_DOWNLOADS)
 
 private fun parse(json: String, tags: Regex, files: Regex, downloads: String): List<Release> {
     val list = JSONArray(json)
@@ -87,13 +99,17 @@ fun pickUpdate(releases: List<Release>, includeTests: Boolean, installedAt: Stri
         .maxByOrNull { it.publishedAt }
         ?.takeIf { installedAt == null || it.publishedAt > installedAt }
 
-fun isOfficial(tag: String): Boolean = OFFICIAL_TAG.matches(tag)
+fun isOfficial(tag: String): Boolean = PLAIN_TAG.matches(tag)
 
 /** The highest version. Fixes for an older one can come out after a newer one. */
-fun pickOfficial(releases: List<Release>): Release? =
-    releases.filter { !it.isTest }.maxWithOrNull(
-        compareBy({ it.versionPart(1) }, { it.versionPart(2) }, { it.versionPart(3) })
-    )
+fun pickHighest(releases: List<Release>): Release? =
+    releases.filter { !it.isTest }.maxWithOrNull(compareBy(byVersion) { it.tag })
 
-private fun Release.versionPart(index: Int): Int =
-    OFFICIAL_TAG.matchEntire(tag)!!.groupValues[index].toInt()
+/** The newest version of this app, if it is newer than [installed], such as `0.4.5`. */
+fun pickAppUpdate(releases: List<Release>, installed: String): Release? =
+    pickHighest(releases)?.takeIf { byVersion.compare(it.tag, "v$installed") > 0 }
+
+private val byVersion = compareBy<String>({ versionPart(it, 1) }, { versionPart(it, 2) }, { versionPart(it, 3) })
+
+private fun versionPart(tag: String, index: Int): Int =
+    PLAIN_TAG.matchEntire(tag)?.groupValues?.get(index)?.toInt() ?: 0
