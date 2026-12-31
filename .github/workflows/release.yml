@@ -61,8 +61,19 @@ jobs:
       - name: Accept the licences of the Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      # Maven Central refuses computers that ask for too much
+      - name: Keep the libraries
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: libraries-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: libraries-
+
       - name: Test and build
-        run: ./gradlew --console=plain testDebugUnitTest lintDebug assembleRelease
+        run: .github/scripts/build.sh
 
       - name: Store
         if: steps.version.outputs.new == 'true'
