@@ -1,0 +1,11 @@
+<!-- PebbleOS: Pebble_50x50_Generic_question. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp" android:height="56dp"
+    android:viewportWidth="50" android:viewportHeight="50">
+    <path android:fillColor="#FFFFFF" android:strokeColor="#000000" android:strokeWidth="3"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M22.5,38.5 L19.5,41.5 L19.5,44.5 L22.5,47.5 L25.5,47.5 L28.5,44.5 L28.5,41.5 L25.5,38.5 Z" />
+    <path android:fillColor="#FFFFFF" android:strokeColor="#000000" android:strokeWidth="3"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M19.5,33.5 L19.5,25.5 L29.5,15.5 L29.5,12.5 L26.5,9.5 L21.5,9.5 L18.5,12.5 L18.5,15.5 L10.5,15.5 L10.5,8.5 L17.5,1.5 L30.5,1.5 L37.5,8.5 L37.5,19.5 L28.5,28.5 L28.5,33.5 Z" />
+</vector>

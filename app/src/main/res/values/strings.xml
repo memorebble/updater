@@ -18,7 +18,9 @@
     <string name="button_up">Press Up</string>
     <string name="button_select">Press Select</string>
     <string name="button_down">Press Down</string>
-    <string name="ready">%1$s is ready</string>
+    <string name="update_available">Update available</string>
+    <string name="new_for_you">New version</string>
+    <string name="new_version">Memorebble %1$s</string>
     <string name="include_tests_detail">Not yet proven on a real watch.</string>
     <string name="already_installed_detail">Use this if you installed %1$s another way.</string>
     <string name="about_title">About</string>
@@ -83,7 +85,7 @@
     <string name="watch_not_shared">This Pebble app doesn\'t share it. Try updating the app.</string>
     <string name="watch_away">Not connected</string>
     <string name="watch_connected">%1$s, connected</string>
-    <string name="watch_several">Several watches connected</string>
+    <string name="watch_several">Several watches</string>
     <string name="other_model">Another model</string>
     <string name="obstacle_no_app">To install it, you need the Pebble app.</string>
     <string name="obstacle_no_watch">To install it, connect your watch in the Pebble app.</string>

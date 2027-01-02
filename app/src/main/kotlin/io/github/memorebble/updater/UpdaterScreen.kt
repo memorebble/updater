@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,13 +25,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +46,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -58,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -169,15 +168,21 @@ private fun HomeScreen(
     onPebbleApp: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.TopCenter) {
     val scale = LocalDensity.current.fontScale
-    val fits = maxHeight >= (if (state.appUpdate == null) 700.dp else 766.dp) * scale
+    val fits = maxHeight >= (if (state.appUpdate == null) 760.dp else 830.dp) * scale
     val pinned = maxHeight >= 560.dp * scale
     val lowPageZoom = with(LocalDensity.current) {
-        // All of it can be seen at once above the bottom bar.
-        zoomFor(constraints.maxWidth - 32.dp.roundToPx(), constraints.maxHeight * (if (pinned) 5 else 9) / 10)
+        // All of it can be seen at once above the bottom.
+        zoomFor(constraints.maxWidth - 32.dp.roundToPx(), constraints.maxHeight * (if (pinned) 5 else 9) / 10, density)
     }
     val watch by preview.state.collectAsState()
     val bottom = @Composable {
-        BottomBar { UpdateBar(state, onCheck, onInstall, onGoBack, onPebbleApp) }
+        if (state.update == null) BottomBar { NoUpdate(state, onCheck, onGoBack) }
+        else {
+            if (!fits) HorizontalDivider(
+                Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            UpdateCard(state, state.update, onInstall, onPebbleApp)
+        }
     }
     Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
         Column(
@@ -194,7 +199,7 @@ private fun HomeScreen(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 36.dp, vertical = 12.dp),
                     Alignment.Center,
                 ) {
-                    WatchPreview(preview, watch, zoomFor(constraints.maxWidth, constraints.maxHeight))
+                    WatchPreview(preview, watch, zoomFor(constraints.maxWidth, constraints.maxHeight, LocalDensity.current.density))
                 }
             } else {
                 Box(Modifier.padding(16.dp)) { WatchPreview(preview, watch, lowPageZoom) }
@@ -256,12 +261,33 @@ private fun WatchCard(state: UiState, modifier: Modifier = Modifier) {
             )
             if (version != null) Text(version, color = color, style = MaterialTheme.typography.labelMedium)
         }
-        Image(
-            painterResource(R.drawable.ic_watch), contentDescription = null,
-            Modifier.alpha(if (watches.isEmpty()) 0.45f else 1f),
-        )
+        val icon = when {
+            background == MaterialTheme.colorScheme.errorContainer -> R.drawable.ic_warning
+            state.link == Link.NotShared -> R.drawable.ic_watch_unknown
+            state.link == Link.Looking || watch != null -> R.drawable.ic_watch
+            else -> R.drawable.ic_watch_away
+        }
+        PebbleIcon(icon, onColor = watch != null && icon == R.drawable.ic_watch)
     }
 }
+
+/** An icon of PebbleOS, black on white. In the dark it is the other way round, but not [onColor]. */
+@Composable
+private fun PebbleIcon(icon: Int, description: String? = null, onColor: Boolean = false) = Image(
+    painterResource(icon), description,
+    colorFilter = if (isSystemInDarkTheme() && !onColor) inverted else null,
+)
+
+private val inverted = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    ),
+)
 
 @Composable
 private fun versionText(tag: String) =
@@ -300,7 +326,7 @@ private fun Header(onSettings: () -> Unit) = Row(
         style = MaterialTheme.typography.headlineMedium,
     )
     IconButton(onSettings, Modifier.size(48.dp)) {
-        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+        PebbleIcon(R.drawable.ic_settings, stringResource(R.string.settings))
     }
 }
 
@@ -308,8 +334,7 @@ private fun Header(onSettings: () -> Unit) = Row(
 @Composable
 private fun AppUpdateBar(state: UiState, update: Release, onUpdate: () -> Unit) = Row(
     Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp).fillMaxWidth()
-        .background(MaterialTheme.colorScheme.primaryContainer, corner)
-        .heightIn(min = 56.dp).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        .highlight().heightIn(min = 56.dp).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
@@ -357,79 +382,83 @@ private fun Hint(watch: PreviewState) = Text(
     style = MaterialTheme.typography.bodyMedium,
 )
 
+/** What is new stands out from the rest of the page. */
 @Composable
-private fun ColumnScope.UpdateBar(
-    state: UiState,
-    onCheck: () -> Unit,
-    onInstall: () -> Unit,
-    onGoBack: () -> Unit,
-    onPebbleApp: () -> Unit,
-) {
+private fun Modifier.highlight() = background(MaterialTheme.colorScheme.primaryContainer, corner)
+    .border(2.dp, MaterialTheme.colorScheme.primary, corner)
+
+@Composable
+private fun ColumnScope.NoUpdate(state: UiState, onCheck: () -> Unit, onGoBack: () -> Unit) {
     state.problem?.let { ProblemText(it) }
-    val release = state.update
-    if (release == null) {
-        if (state.progress != null) {
-            Progress(state.progress)
-            return
-        }
-        val check = if (state.checking) R.string.checking else R.string.check
-        if (state.checked) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    stringResource(if (state.canGoBack) R.string.up_to_date else R.string.no_release),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                LineButton(check, onCheck, !state.busy, wide = false)
-            }
-        } else {
-            LineButton(check, onCheck, !state.busy)
-        }
-        if (state.canGoBack) {
-            TextButton(
-                onGoBack, Modifier.fillMaxWidth().heightIn(min = 48.dp), !state.busy,
-                colors = textColors(),
-            ) {
-                Text(stringResource(R.string.go_back), textAlign = TextAlign.Center)
-            }
-        }
-        return
+    if (state.checked) {
+        Text(
+            stringResource(if (state.canGoBack) R.string.up_to_date else R.string.no_release),
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+    if (state.progress != null) return Progress(state.progress)
+    val check = if (state.checking) R.string.checking else R.string.check
+    // The update of the app comes first.
+    if (state.appUpdate == null) MainButton(check, onCheck, !state.busy)
+    else LineButton(check, onCheck, !state.busy)
+    if (state.canGoBack) LineButton(R.string.go_back, onGoBack, !state.busy)
+}
+
+@Composable
+private fun UpdateCard(
+    state: UiState,
+    release: Release,
+    onInstall: () -> Unit,
+    onPebbleApp: () -> Unit,
+) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp)
+        .highlight().padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+) {
+    val color = MaterialTheme.colorScheme.onPrimaryContainer
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(if (state.canGoBack) R.string.update_available else R.string.new_for_you),
+            Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            color = MaterialTheme.colorScheme.onPrimary,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Text(
+            stringResource(R.string.size, release.size / 1e6), Modifier.weight(1f),
+            textAlign = TextAlign.End, color = color, style = MaterialTheme.typography.bodyMedium,
+        )
     }
     Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(R.string.new_version, release.tag), color = color,
+            style = MaterialTheme.typography.titleLarge,
+        )
+        // The first point. All of the notes are on the release page.
+        val note = release.notes.lines().run { find { it.startsWith("- ") } ?: first() }.removePrefix("- ")
+        if (note.isNotEmpty() && state.obstacle == null) {
             Text(
-                stringResource(R.string.ready, release.tag), Modifier.weight(1f).alignByBaseline(),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                stringResource(R.string.size, release.size / 1e6), Modifier.alignByBaseline(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                note, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        // The first point. All of the notes are on the release page.
-        val note = release.notes.lines().run { find { it.startsWith("- ") } ?: first() }.removePrefix("- ")
-        if (note.isNotEmpty() && state.obstacle == null) Detail(note, maxLines = 1)
     }
     if (release.isTest) {
         Text(
-            stringResource(R.string.test_version),
-            color = MaterialTheme.colorScheme.tertiary,
+            stringResource(R.string.test_version), color = color,
             style = MaterialTheme.typography.labelMedium,
         )
     }
+    state.problem?.let { ProblemText(it) }
     val obstacle = state.obstacle
     when {
         state.progress != null -> Progress(state.progress)
         obstacle == null ->
             MainButton(R.string.install, onInstall, enabled = !state.busy && state.link != Link.Looking)
         else -> {
-            Text(stringResource(obstacle.text), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(obstacle.text), color = color, style = MaterialTheme.typography.bodyMedium)
             if (obstacle == Obstacle.NoWatch || obstacle == Obstacle.SeveralWatches) {
-                LineButton(R.string.open_pebble_app, onPebbleApp)
+                MainButton(R.string.open_pebble_app, onPebbleApp)
             }
         }
     }
@@ -441,7 +470,7 @@ private fun Progress(progress: Float) {
     LinearProgressIndicator(
         { progress },
         Modifier.fillMaxWidth().padding(bottom = 12.dp),
-        trackColor = MaterialTheme.colorScheme.primaryContainer,
+        trackColor = MaterialTheme.colorScheme.surface,
     )
 }
 
@@ -462,7 +491,7 @@ private fun SettingsScreen(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onBack, Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+            PebbleIcon(R.drawable.ic_back, stringResource(R.string.back))
         }
         Text(
             stringResource(R.string.settings),
@@ -594,16 +623,10 @@ private fun ConfirmScreen(
 @Composable
 private fun Check(mark: Mark, title: Int, detail: Int) =
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        val colors = MaterialTheme.colorScheme
-        val circle = Modifier.size(28.dp).semantics { hideFromAccessibility() }
         when (mark) {
-            Mark.ToDo -> Box(circle.border(2.dp, colors.primary, CircleShape))
-            Mark.Done -> Box(circle.background(colors.primary, CircleShape), Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_check), null, tint = colors.onPrimary)
-            }
-            Mark.Blocked -> Box(circle.background(colors.error, CircleShape), Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_cross), null, tint = colors.onError)
-            }
+            Mark.ToDo -> PebbleIcon(R.drawable.ic_to_do)
+            Mark.Done -> PebbleIcon(R.drawable.ic_done, onColor = true)
+            Mark.Blocked -> PebbleIcon(R.drawable.ic_blocked, onColor = true)
         }
         TwoLines(stringResource(title), stringResource(detail), Modifier.weight(1f))
     }
@@ -726,11 +749,8 @@ private fun LineButton(
     text: Int,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    wide: Boolean = true,
 ) = OutlinedButton(
-    onClick,
-    if (wide) Modifier.fillMaxWidth().heightIn(min = 52.dp) else Modifier.heightIn(min = 48.dp),
-    enabled, corner,
+    onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled, corner,
     ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.tertiary),
     border = BorderStroke(
         2.dp,

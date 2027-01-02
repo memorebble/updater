@@ -1,0 +1,11 @@
+<!-- PebbleOS: the sign of bt_pair_failure with the tick of bt_pair_success. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp" android:height="30dp"
+    android:viewportWidth="47" android:viewportHeight="47">
+    <path android:fillColor="#00AAFF" android:strokeColor="#000000" android:strokeWidth="4"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M14,45 L2,33 L2,14 L14,2 L33,2 L45,14 L45,33 L33,45 Z" />
+    <path android:strokeColor="#000000" android:strokeWidth="4"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M15.5,24 L22.5,31 L31.5,16" />
+</vector>

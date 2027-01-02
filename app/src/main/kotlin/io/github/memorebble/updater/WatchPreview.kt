@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.LifecycleStartEffect
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -50,9 +51,12 @@ import kotlinx.coroutines.withContext
 /** Whether the demo starts by itself, which it doesn't when the user turned animations off. */
 fun previewsMove() = ValueAnimator.areAnimatorsEnabled()
 
-/** The largest whole number of pixels for each of the watch's own, so that it stays sharp. */
-fun zoomFor(width: Int, height: Int) =
-    minOf(width / Watch.WIDTH, height / Watch.HEIGHT).coerceAtLeast(1)
+/**
+ * The whole number of pixels for each of the watch's own, so that it stays sharp. No larger than
+ * about a dp, as the watch's pixels stand out otherwise.
+ */
+fun zoomFor(width: Int, height: Int, density: Float) =
+    minOf(width / Watch.WIDTH, height / Watch.HEIGHT, density.roundToInt()).coerceAtLeast(1)
 
 /** The watch's screen, which the user can touch like a real one. */
 @Composable

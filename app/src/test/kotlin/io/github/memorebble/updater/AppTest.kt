@@ -399,7 +399,7 @@ class AppTest {
         tap(R.string.result_yes)
         assertEquals(OFFICIAL_TAG, Settings(app).installedTag)
         text(R.string.go_back).assertDoesNotExist()
-        text(R.string.ready, SAMPLE_TAG).assertExists()
+        text(R.string.new_version, SAMPLE_TAG).assertExists()
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         runWorker()
         assertEquals(0, shadowOf(app.getSystemService(NotificationManager::class.java)).size())
@@ -622,7 +622,7 @@ class AppTest {
         tap(R.string.confirm_yes)
         connect(myWatch.copy(version = OFFICIAL_TAG))
         shows("PebbleOS $OFFICIAL_TAG")
-        text(R.string.ready, SAMPLE_TAG).assertExists()
+        text(R.string.new_version, SAMPLE_TAG).assertExists()
         text(R.string.go_back).assertDoesNotExist()
         screenshot("35-watch-on-pebbleos")
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -637,7 +637,7 @@ class AppTest {
         check(newAndOld)
         startInstall()
         tap(R.string.wait_stop)
-        text(R.string.ready, SAMPLE_TAG).assertExists()
+        text(R.string.new_version, SAMPLE_TAG).assertExists()
         assertEquals(OLD_TAG, Settings(app).installedTag)
     }
 
