@@ -95,21 +95,24 @@ fun WatchPreview(preview: LivePreview, state: PreviewState, zoom: Int) {
                 }
             },
     ) {
-        if (state.frame == null) {
-            val turn by rememberInfiniteTransition().animateFloat(
-                0f, 2f,
-                infiniteRepeatable(
-                    keyframes {
-                        // A quick turn, then a rest.
-                        durationMillis = 1_800
-                        0f at 0 using FastOutSlowInEasing
-                        2f at 600
-                    }
-                ),
-            )
-            LoadingLogo { turn }
-        }
+        if (state.frame == null) WaitingLogo()
     }
+}
+
+/** The logo with a quick turn and then a rest, again and again. */
+@Composable
+internal fun WaitingLogo() {
+    val turn by rememberInfiniteTransition().animateFloat(
+        0f, 2f,
+        infiniteRepeatable(
+            keyframes {
+                durationMillis = 1_800
+                0f at 0 using FastOutSlowInEasing
+                2f at 600
+            }
+        ),
+    )
+    LoadingLogo { turn }
 }
 
 /**

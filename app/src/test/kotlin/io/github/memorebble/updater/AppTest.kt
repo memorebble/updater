@@ -4,15 +4,22 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInfo
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -44,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 
 private class FakeGitHub(
     var json: String = "[]",
@@ -85,11 +93,43 @@ private class FakeGitHub(
     }
 }
 
+/** What the Pebble app shares. Without [watches] it is an old one, which shares nothing. */
+private class FakePebbleApp : ContentProvider() {
+    var watches: List<PebbleWatch>? = null
+    var error: RuntimeException? = null
+    var asked = emptyList<String>()
+
+    override fun query(
+        uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?,
+    ): Cursor? {
+        error?.let { throw it }
+        val list = watches ?: return null
+        asked = checkNotNull(projection).toList()
+        return MatrixCursor(projection).apply {
+            for (watch in list) {
+                val (major, minor, patch) = watch.version.substringBefore('-').drop(1).split('.').map(String::toInt)
+                val suffix = watch.version.substringAfter('-', "")
+                addRow(arrayOf<Any>(watch.name, watch.platform, watch.revision, major, minor, patch, suffix))
+            }
+        }
+    }
+
+    override fun onCreate() = true
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+}
+
+private const val OLD_TAG = "v4.48.5-mrl.13"
+private val myWatch = PebbleWatch("Pebble 1A2B", "emery", "obelix_pvt", OLD_TAG)
+
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h860dp-xhdpi")
 class AppTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val github = FakeGitHub()
+    private val pebble = FakePebbleApp()
     private val compose = createAndroidComposeRule<MainActivity>()
 
     @get:Rule
@@ -101,11 +141,12 @@ class AppTest {
             val cache = FileProvider::class.java.getDeclaredField("sCache")
             cache.isAccessible = true
             (cache.get(null) as MutableMap<*, *>).clear()
+            installPebbleApp()
         }
     }).around(compose)
 
-    @Before
-    fun installPebbleApp() {
+    private fun installPebbleApp() {
+        ShadowContentResolver.registerProviderInternal(PebbleLink.uri.authority, pebble)
         val component = ComponentName(PebbleApp.PACKAGE, "FileOpenActivity")
         shadowOf(app.packageManager).addActivityIfNotPresent(component)
         shadowOf(app.packageManager).addIntentFilterForActivity(
@@ -115,8 +156,10 @@ class AppTest {
                 addDataScheme("content")
             },
         )
-        shadowOf(app).checkActivities(true)
     }
+
+    @Before
+    fun onlyOpenWhatIsThere() = shadowOf(app).checkActivities(true)
 
     private fun text(id: Int, vararg args: Any) = compose.onNodeWithText(app.getString(id, *args))
 
@@ -136,6 +179,7 @@ class AppTest {
         shadowOf(Looper.getMainLooper()).idle()
         listOf(
             app.getString(R.string.checking), app.getString(R.string.downloading),
+            app.getString(R.string.watch_looking),
             app.getString(R.string.app_update_loading, "99.0.0"),
         ).none {
             compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()
@@ -353,7 +397,7 @@ class AppTest {
         tap(R.string.go_back)
         tap(R.string.confirm_yes)
         tap(R.string.result_yes)
-        assertNull(Settings(app).installedTag)
+        assertEquals(OFFICIAL_TAG, Settings(app).installedTag)
         text(R.string.go_back).assertDoesNotExist()
         text(R.string.ready, SAMPLE_TAG).assertExists()
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -509,6 +553,192 @@ class AppTest {
             compose.waitForIdle()
             assertEquals(link, shadowOf(app).nextStartedActivity?.dataString)
         }
+    }
+
+    /** The Pebble app tells about a change. */
+    private fun connect(vararg watches: PebbleWatch) {
+        pebble.watches = watches.toList()
+        app.contentResolver.notifyChange(PebbleLink.uri, null)
+        // The answer is read in the background.
+        compose.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            state().link == Link.Watches(watches.toList())
+        }
+        settle()
+    }
+
+    private fun state(): UiState {
+        lateinit var found: UiState
+        compose.activityRule.scenario.onActivity {
+            found = ViewModelProvider(it)[UpdaterViewModel::class.java].state.value
+        }
+        return found
+    }
+
+    private val newAndOld
+        get() = "[${releaseJson(github.file)}, ${
+            releaseJson(tag = OLD_TAG, publishedAt = "2026-12-20T10:00:00Z")
+        }]"
+
+    private fun shows(text: String) = compose.onNodeWithText(text, substring = true).assertExists()
+
+    @Test
+    fun followsTheWatchThroughAnInstall() {
+        connect(myWatch)
+        check(newAndOld)
+        shows("Pebble 1A2B")
+        shows("Pebble Time 2, connected")
+        shows("Memorebble $OLD_TAG")
+        assertTrue("the serial number isn't asked for", "ID" !in pebble.asked)
+        screenshot("30-watch-update")
+        tap(R.string.install)
+        text(R.string.confirm_watch_done).assertExists()
+        text(R.string.confirm_others).assertDoesNotExist()
+        screenshot("31-watch-confirm")
+        tap(R.string.confirm_yes)
+        checkNotNull(openedFile())
+        text(R.string.wait_title).assertExists()
+        text(R.string.result_title).assertDoesNotExist()
+        connect()
+        text(R.string.wait_title).assertExists()
+        screenshot("32-watch-restarting")
+        // It can come back with the old version, before the install or after a failed one.
+        connect(myWatch)
+        text(R.string.wait_title).assertExists()
+        connect(myWatch.copy(version = SAMPLE_TAG))
+        text(R.string.wait_title).assertDoesNotExist()
+        text(R.string.up_to_date).assertExists()
+        shows("Memorebble $SAMPLE_TAG")
+        screenshot("33-watch-up-to-date")
+        openSettings()
+        text(R.string.already_installed).assertDoesNotExist()
+        text(R.string.go_back).assertExists()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+        github.official = "[${officialJson()}]"
+        github.file = bundle(OFFICIAL_TAG)
+        tap(R.string.go_back)
+        screenshot("34-watch-go-back")
+        tap(R.string.confirm_yes)
+        connect(myWatch.copy(version = OFFICIAL_TAG))
+        shows("PebbleOS $OFFICIAL_TAG")
+        text(R.string.ready, SAMPLE_TAG).assertExists()
+        text(R.string.go_back).assertDoesNotExist()
+        screenshot("35-watch-on-pebbleos")
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        runWorker()
+        val manager = app.getSystemService(NotificationManager::class.java)
+        assertEquals("the version just left isn't news", 0, shadowOf(manager).size())
+    }
+
+    @Test
+    fun canStopWaiting() {
+        connect(myWatch)
+        check(newAndOld)
+        startInstall()
+        tap(R.string.wait_stop)
+        text(R.string.ready, SAMPLE_TAG).assertExists()
+        assertEquals(OLD_TAG, Settings(app).installedTag)
+    }
+
+    @Test
+    fun installsOnlyOnTheRightWatch() {
+        connect()
+        check(newAndOld)
+        text(R.string.obstacle_no_watch).assertExists()
+        text(R.string.install).assertDoesNotExist()
+        screenshot("36-no-watch")
+        for ((revision, platform, model) in listOf(
+            Triple("obelix_dvt", "emery", "Pebble Time 2"), Triple("getafix_dvt2", "gabbro", "Pebble Round 2"),
+        )) {
+            connect(PebbleWatch("Other", platform, revision, "v4.48.5"))
+            shows("$model, connected")
+            text(R.string.obstacle_other_watch).assertExists()
+            text(R.string.install).assertDoesNotExist()
+        }
+        screenshot("37-other-watch")
+        assertNull("another watch isn't remembered", Settings(app).installedTag)
+        connect(myWatch, PebbleWatch("Other", "flint", "asterix", "v4.48.5"))
+        shows(app.getString(R.string.watch_several))
+        text(R.string.obstacle_several_watches).assertExists()
+        text(R.string.install).assertDoesNotExist()
+        screenshot("38-several-watches")
+
+        // Another one connects while the user reads.
+        connect(myWatch)
+        tap(R.string.install)
+        connect(myWatch, myWatch.copy(name = "Second"))
+        text(R.string.confirm_blocked).assertExists()
+        screenshot("39-confirm-blocked")
+        text(R.string.confirm_yes).assertIsNotEnabled()
+        assertNull(openedFile())
+    }
+
+    @Test
+    fun looksAgainBeforeItOpensTheFile() {
+        connect(myWatch)
+        check(newAndOld)
+        // This time the Pebble app says nothing about the change.
+        pebble.watches = listOf(PebbleWatch("Other", "gabbro", "getafix_dvt2", "v4.48.5"))
+        startInstall()
+        assertNull(openedFile())
+        text(R.string.obstacle_other_watch).assertExists()
+        assertNull(Settings(app).handedOverTag)
+    }
+
+    @Test
+    fun asksAboutUnknownHardware() {
+        connect(myWatch.copy(revision = "unknown"))
+        check(newAndOld)
+        tap(R.string.install)
+        text(R.string.confirm_watch_detail).assertExists()
+        text(R.string.confirm_yes).assertIsEnabled()
+    }
+
+    @Test
+    fun saysWhenThereIsNoPebbleApp() {
+        connect(myWatch)
+        check(newAndOld)
+        shadowOf(app.packageManager).deletePackage(PebbleApp.PACKAGE)
+        app.contentResolver.notifyChange(PebbleLink.uri, null)
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state().link == Link.NoApp }
+        text(R.string.obstacle_no_app).assertExists()
+        text(R.string.install).assertDoesNotExist()
+        screenshot("40-no-app")
+    }
+
+    @Test
+    fun survivesATroubledPebbleApp() {
+        connect(myWatch)
+        pebble.error = IllegalStateException()
+        app.contentResolver.notifyChange(PebbleLink.uri, null)
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state().link == Link.NotShared }
+        shows("Memorebble $OLD_TAG")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-night-xhdpi")
+    fun showsTheWatchOnASmallDarkScreen() {
+        connect(myWatch)
+        check(newAndOld)
+        text(R.string.install).assertExists()
+        screenshot("41-watch-small-dark")
+        tap(R.string.install)
+        screenshot("42-confirm-small-dark")
+    }
+
+    @Test
+    fun theDailyCheckAsksTheWatch() {
+        settle()
+        github.json = newAndOld
+        pebble.watches = listOf(myWatch.copy(version = SAMPLE_TAG))
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(NotificationManager::class.java)
+        runWorker()
+        assertEquals("it is already on the watch", 0, shadowOf(manager).size())
+        pebble.watches = listOf(myWatch)
+        runWorker()
+        assertEquals(1, shadowOf(manager).size())
     }
 
     private fun runWorker(attempt: Int = 0): Result = runBlocking {

@@ -1,0 +1,1 @@
+Shows your watch and the version on it, sees by itself when an install is done, and only installs on the right watch. New home screen.

@@ -3,6 +3,7 @@ Memorebble brings the colour timeline, big app cards and paper folds back to the
 With this app you can:
 
 * Try PebbleOS and Memorebble on a live watch, right on your phone. Tap and swipe it like the real one.
+* See which version is on your connected watch.
 * Get told when there is a new version of Memorebble.
 * Download a version and open it in the Pebble app, which installs it on your watch. The app first checks that the file is complete and meant for your watch.
 

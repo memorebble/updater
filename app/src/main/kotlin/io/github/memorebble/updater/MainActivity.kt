@@ -10,8 +10,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model: UpdaterViewModel by viewModels {
@@ -30,6 +34,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && Build.VERSION.SDK_INT >= 33) {
             askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { model.followWatch() }
+        }
         setContent {
             val state by model.state.collectAsState()
             UpdaterScreen(
@@ -44,6 +51,7 @@ class MainActivity : ComponentActivity() {
                 onInstallOfficial = model::installOfficial,
                 onForgetOfficial = model::forgetOfficial,
                 onUpdateApp = model::updateApp,
+                onPebbleApp = { PebbleApp.show(this) },
             )
         }
     }

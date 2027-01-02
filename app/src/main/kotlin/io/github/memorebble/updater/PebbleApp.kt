@@ -3,11 +3,24 @@ package io.github.memorebble.updater
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 import java.io.File
 
 object PebbleApp {
     const val PACKAGE = "coredevices.coreapp"
+
+    fun isInstalled(context: Context): Boolean = try {
+        context.packageManager.getPackageInfo(PACKAGE, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    /** Brings the Pebble app to the front. */
+    fun show(context: Context) {
+        context.packageManager.getLaunchIntentForPackage(PACKAGE)?.let(context::startActivity)
+    }
 
     fun firmwareFile(context: Context, release: Release): File =
         File(File(context.cacheDir, "firmware").apply { mkdirs() }, release.fileName)

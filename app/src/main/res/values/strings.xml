@@ -22,9 +22,8 @@
     <string name="include_tests_detail">Not yet proven on a real watch.</string>
     <string name="already_installed_detail">Use this if you installed %1$s another way.</string>
     <string name="about_title">About</string>
-    <string name="size">%1$.1f MB, checked before it opens</string>
+    <string name="size">%1$.1f MB</string>
     <string name="install">Install</string>
-    <string name="installed">%1$s is on your watch.</string>
     <string name="up_to_date">You\'re up to date</string>
     <string name="confirm_watch">Right watch</string>
     <string name="confirm_watch_detail">Only for the Pebble Time 2, first hardware version (pvt).</string>
@@ -74,4 +73,26 @@
     <string name="problem_app_file">The file is damaged, so it was not opened.</string>
     <string name="problem_no_installer">This phone didn\'t accept the file.</string>
     <string name="notification_title">New Memorebble version</string>
+    <string name="your_watch">Your watch</string>
+    <string name="try_it">Try it on a live watch</string>
+    <string name="take_a_look">Take a look</string>
+    <string name="watch_looking">Looking for your watch…</string>
+    <string name="watch_no_app">No Pebble app</string>
+    <string name="watch_no_app_detail">Install it and connect your watch there.</string>
+    <string name="watch_unknown">Version not known</string>
+    <string name="watch_not_shared">This Pebble app doesn\'t share it. Try updating the app.</string>
+    <string name="watch_away">Not connected</string>
+    <string name="watch_connected">%1$s, connected</string>
+    <string name="watch_several">Several watches connected</string>
+    <string name="other_model">Another model</string>
+    <string name="obstacle_no_app">To install it, you need the Pebble app.</string>
+    <string name="obstacle_no_watch">To install it, connect your watch in the Pebble app.</string>
+    <string name="obstacle_other_watch">Memorebble only runs on the Pebble Time 2, first hardware version (pvt).</string>
+    <string name="obstacle_several_watches">Disconnect the other watches first. The Pebble app installs to every connected one.</string>
+    <string name="open_pebble_app">Open the Pebble app</string>
+    <string name="confirm_blocked">Not ready</string>
+    <string name="confirm_watch_done">The right model, and the only one connected.</string>
+    <string name="wait_title">Finish in the Pebble app</string>
+    <string name="wait_text">Confirm the install there. Once your watch is back with %1$s, this page closes by itself.</string>
+    <string name="wait_stop">Stop waiting</string>
 </resources>

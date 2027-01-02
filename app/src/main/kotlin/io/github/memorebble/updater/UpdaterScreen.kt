@@ -55,9 +55,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,21 +80,25 @@ fun UpdaterScreen(
     onInstallOfficial: () -> Unit,
     onForgetOfficial: () -> Unit,
     onUpdateApp: () -> Unit,
+    onPebbleApp: () -> Unit,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     var inSettings by rememberSaveable { mutableStateOf(false) }
     UpdaterTheme {
         Surface(Modifier.fillMaxSize()) {
             when {
-                state.handedOverTag != null ->
+                state.handedOverTag != null -> if (state.link == Link.NotShared) {
                     ResultScreen(state.handedOverTag, onInstalled, onNotInstalled)
+                } else {
+                    WaitScreen(state, state.handedOverTag, onPebbleApp, onNotInstalled)
+                }
                 state.official != null -> {
                     BackHandler(onBack = onForgetOfficial)
-                    ConfirmScreen(onInstallOfficial, onForgetOfficial, state.official.tag)
+                    ConfirmScreen(state, onInstallOfficial, onForgetOfficial, state.official.tag)
                 }
                 confirming && state.update != null -> {
                     BackHandler { confirming = false }
-                    ConfirmScreen({ confirming = false; onInstall() }, { confirming = false })
+                    ConfirmScreen(state, { confirming = false; onInstall() }, { confirming = false })
                 }
                 inSettings -> {
                     BackHandler { inSettings = false }
@@ -103,7 +109,7 @@ fun UpdaterScreen(
                 }
                 else -> HomeScreen(
                     state, preview, onCheck, { confirming = true }, { inSettings = true },
-                    onFindOfficial, onUpdateApp,
+                    onFindOfficial, onUpdateApp, onPebbleApp,
                 )
             }
         }
@@ -147,7 +153,10 @@ private fun BottomBar(content: @Composable ColumnScope.() -> Unit) = Column(Modi
     )
 }
 
-/** The watch as large as it fits. On a low page it is as wide as it fits, and the page scrolls. */
+/**
+ * The user's watch, the live one as large as it fits, and what to do next. On a low page the live
+ * watch is as wide as it fits, and the page scrolls.
+ */
 @Composable
 private fun HomeScreen(
     state: UiState,
@@ -157,35 +166,126 @@ private fun HomeScreen(
     onSettings: () -> Unit,
     onGoBack: () -> Unit,
     onUpdateApp: () -> Unit,
+    onPebbleApp: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.TopCenter) {
-    val fits = maxHeight >= (if (state.appUpdate == null) 600.dp else 664.dp) * LocalDensity.current.fontScale
+    val scale = LocalDensity.current.fontScale
+    val fits = maxHeight >= (if (state.appUpdate == null) 700.dp else 766.dp) * scale
+    val pinned = maxHeight >= 560.dp * scale
     val lowPageZoom = with(LocalDensity.current) {
-        zoomFor(constraints.maxWidth - 32.dp.roundToPx(), constraints.maxHeight * 9 / 10)
+        // All of it can be seen at once above the bottom bar.
+        zoomFor(constraints.maxWidth - 32.dp.roundToPx(), constraints.maxHeight * (if (pinned) 5 else 9) / 10)
     }
     val watch by preview.state.collectAsState()
-    Column(
-        Modifier.widthIn(max = 480.dp).fillMaxSize()
-            .then(if (fits) Modifier else Modifier.verticalScroll(rememberScrollState())),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Header(onSettings)
-        state.appUpdate?.let { AppUpdateBar(state, it, onUpdateApp) }
-        VersionSwitch(watch.memorebble, preview::setMemorebble)
-        if (fits) {
-            // Room at the sides keeps swipes on the watch apart from the phone's own.
-            BoxWithConstraints(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 36.dp, vertical = 16.dp),
-                Alignment.Center,
-            ) {
-                WatchPreview(preview, watch, zoomFor(constraints.maxWidth, constraints.maxHeight))
+    val bottom = @Composable {
+        BottomBar { UpdateBar(state, onCheck, onInstall, onGoBack, onPebbleApp) }
+    }
+    Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).then(if (fits) Modifier else Modifier.verticalScroll(rememberScrollState())),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Header(onSettings)
+            state.appUpdate?.let { AppUpdateBar(state, it, onUpdateApp) }
+            WatchCard(state, Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp))
+            VersionSwitch(watch, preview::setMemorebble, preview::playDemo)
+            if (fits) {
+                // Room at the sides keeps swipes on the watch apart from the phone's own.
+                BoxWithConstraints(
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 36.dp, vertical = 12.dp),
+                    Alignment.Center,
+                ) {
+                    WatchPreview(preview, watch, zoomFor(constraints.maxWidth, constraints.maxHeight))
+                }
+            } else {
+                Box(Modifier.padding(16.dp)) { WatchPreview(preview, watch, lowPageZoom) }
             }
-        } else {
-            Box(Modifier.padding(16.dp)) { WatchPreview(preview, watch, lowPageZoom) }
+            Hint(watch)
+            if (!pinned) bottom()
         }
-        Hint(watch, preview::playDemo)
-        BottomBar { UpdateBar(state, onCheck, onInstall, onGoBack) }
+        if (pinned) bottom()
     }
 }
+
+/** The user's own watch. Blue while it is connected and can run Memorebble. */
+@Composable
+private fun WatchCard(state: UiState, modifier: Modifier = Modifier) {
+    val watches = (state.link as? Link.Watches)?.connected.orEmpty()
+    val watch = watches.singleOrNull()
+    val name = watch?.name?.ifEmpty { null } ?: state.watchName ?: stringResource(R.string.your_watch)
+    val lastSeen = state.installedTag?.let { versionText(it) }
+    val (title, detail, version) = when {
+        state.link == Link.Looking -> Triple(name, stringResource(R.string.watch_looking), lastSeen)
+        state.link == Link.NoApp ->
+            Triple(stringResource(R.string.watch_no_app), stringResource(R.string.watch_no_app_detail), null)
+        state.link == Link.NotShared -> Triple(
+            name, lastSeen ?: stringResource(R.string.watch_unknown),
+            stringResource(R.string.watch_not_shared),
+        )
+        watches.isEmpty() -> Triple(name, stringResource(R.string.watch_away), lastSeen)
+        watch == null -> Triple(
+            stringResource(R.string.watch_several), watches.joinToString { it.name }, null,
+        )
+        else -> Triple(
+            name, stringResource(R.string.watch_connected, modelName(watch.platform)),
+            versionText(watch.version),
+        )
+    }
+    val (background, color) = with(MaterialTheme.colorScheme) {
+        when {
+            state.obstacle in listOf(Obstacle.OtherWatch, Obstacle.SeveralWatches) ->
+                errorContainer to onErrorContainer
+            watch != null -> primary to onPrimary
+            else -> surfaceVariant to onSurface
+        }
+    }
+    Row(
+        modifier.fillMaxWidth().background(background, corner).heightIn(min = 92.dp)
+            .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(
+                title, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Text(
+                detail, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (version != null) Text(version, color = color, style = MaterialTheme.typography.labelMedium)
+        }
+        Image(
+            painterResource(R.drawable.ic_watch), contentDescription = null,
+            Modifier.alpha(if (watches.isEmpty()) 0.45f else 1f),
+        )
+    }
+}
+
+@Composable
+private fun versionText(tag: String) =
+    "${stringResource(if (isMemorebble(tag)) R.string.memorebble else R.string.pebbleos)} $tag"
+
+@Composable
+private fun modelName(platform: String) = when (platform) {
+    "aplite" -> "Pebble"
+    "basalt" -> "Pebble Time"
+    "chalk" -> "Pebble Time Round"
+    "diorite" -> "Pebble 2"
+    "emery" -> "Pebble Time 2"
+    "flint" -> "Pebble 2 Duo"
+    "gabbro" -> "Pebble Round 2"
+    else -> stringResource(R.string.other_model)
+}
+
+private val Obstacle.text
+    get() = when (this) {
+        Obstacle.NoApp -> R.string.obstacle_no_app
+        Obstacle.NoWatch -> R.string.obstacle_no_watch
+        Obstacle.OtherWatch -> R.string.obstacle_other_watch
+        Obstacle.SeveralWatches -> R.string.obstacle_several_watches
+    }
 
 @Composable
 private fun Header(onSettings: () -> Unit) = Row(
@@ -239,37 +339,23 @@ private fun AppUpdateBar(state: UiState, update: Release, onUpdate: () -> Unit) 
 }
 
 @Composable
-private fun Hint(watch: PreviewState, onPlayDemo: () -> Unit) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    val recorded = watch.phase == PreviewState.Phase.Unavailable
-    Text(
-        stringResource(
-            when {
-                recorded -> R.string.hint_recorded
-                watch.phase == PreviewState.Phase.Starting -> R.string.starting
-                watch.demo -> R.string.hint_demo
-                watch.atHome -> R.string.hint_home
-                else -> R.string.hint_app
-            }
-        ),
-        textAlign = TextAlign.Center,
-        // The watch above shouldn't change its size with the hint.
-        minLines = 2,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    val idle = !watch.demo && !recorded
-    TextButton(
-        onPlayDemo,
-        Modifier.alpha(if (idle) 1f else 0f).then(if (idle) Modifier else Modifier.clearAndSetSemantics {}),
-        enabled = idle,
-        colors = textColors(),
-    ) {
-        Text(stringResource(R.string.play_demo), style = MaterialTheme.typography.labelMedium)
-    }
-}
+private fun Hint(watch: PreviewState) = Text(
+    stringResource(
+        when {
+            watch.phase == PreviewState.Phase.Unavailable -> R.string.hint_recorded
+            watch.phase == PreviewState.Phase.Starting -> R.string.starting
+            watch.demo -> R.string.hint_demo
+            watch.atHome -> R.string.hint_home
+            else -> R.string.hint_app
+        }
+    ),
+    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 14.dp),
+    textAlign = TextAlign.Center,
+    // The watch above shouldn't change its size with the hint.
+    minLines = 2,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.bodyMedium,
+)
 
 @Composable
 private fun ColumnScope.UpdateBar(
@@ -277,27 +363,32 @@ private fun ColumnScope.UpdateBar(
     onCheck: () -> Unit,
     onInstall: () -> Unit,
     onGoBack: () -> Unit,
+    onPebbleApp: () -> Unit,
 ) {
     state.problem?.let { ProblemText(it) }
     val release = state.update
     if (release == null) {
-        if (state.checked) {
-            Column {
-                Text(
-                    stringResource(
-                        if (state.installedTag == null) R.string.no_release else R.string.up_to_date
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                state.installedTag?.let { Detail(stringResource(R.string.installed, it)) }
-            }
-        }
         if (state.progress != null) {
             Progress(state.progress)
             return
         }
-        LineButton(if (state.checking) R.string.checking else R.string.check, onCheck, !state.busy)
-        if (state.installedTag != null) {
+        val check = if (state.checking) R.string.checking else R.string.check
+        if (state.checked) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    stringResource(if (state.canGoBack) R.string.up_to_date else R.string.no_release),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                LineButton(check, onCheck, !state.busy, wide = false)
+            }
+        } else {
+            LineButton(check, onCheck, !state.busy)
+        }
+        if (state.canGoBack) {
             TextButton(
                 onGoBack, Modifier.fillMaxWidth().heightIn(min = 48.dp), !state.busy,
                 colors = textColors(),
@@ -308,10 +399,20 @@ private fun ColumnScope.UpdateBar(
         return
     }
     Column {
-        Text(stringResource(R.string.ready, release.tag), style = MaterialTheme.typography.titleMedium)
-        Detail(stringResource(R.string.size, release.size / 1e6))
-        // Long notes are for the release page.
-        if (release.notes.isNotEmpty()) Detail(release.notes, maxLines = 2)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                stringResource(R.string.ready, release.tag), Modifier.weight(1f).alignByBaseline(),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                stringResource(R.string.size, release.size / 1e6), Modifier.alignByBaseline(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        // The first point. All of the notes are on the release page.
+        val note = release.notes.lines().run { find { it.startsWith("- ") } ?: first() }.removePrefix("- ")
+        if (note.isNotEmpty() && state.obstacle == null) Detail(note, maxLines = 1)
     }
     if (release.isTest) {
         Text(
@@ -320,10 +421,17 @@ private fun ColumnScope.UpdateBar(
             style = MaterialTheme.typography.labelMedium,
         )
     }
-    if (state.progress != null) {
-        Progress(state.progress)
-    } else {
-        MainButton(R.string.install, onInstall, enabled = !state.busy)
+    val obstacle = state.obstacle
+    when {
+        state.progress != null -> Progress(state.progress)
+        obstacle == null ->
+            MainButton(R.string.install, onInstall, enabled = !state.busy && state.link != Link.Looking)
+        else -> {
+            Text(stringResource(obstacle.text), style = MaterialTheme.typography.bodyMedium)
+            if (obstacle == Obstacle.NoWatch || obstacle == Obstacle.SeveralWatches) {
+                LineButton(R.string.open_pebble_app, onPebbleApp)
+            }
+        }
     }
 }
 
@@ -389,7 +497,8 @@ private fun SettingsScreen(
         )
         Switch(state.includeTests, onCheckedChange = null, enabled = !state.busy)
     }
-    state.update?.let {
+    // Otherwise the Pebble app tells.
+    state.update?.takeIf { state.link == Link.NotShared }?.let {
         HorizontalDivider(line, color = MaterialTheme.colorScheme.outlineVariant)
         TwoLines(
             stringResource(R.string.already_installed),
@@ -398,7 +507,7 @@ private fun SettingsScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
         )
     }
-    if (state.installedTag != null) {
+    if (state.canGoBack) {
         HorizontalDivider(line, color = MaterialTheme.colorScheme.outlineVariant)
         TwoLines(
             stringResource(R.string.go_back), stringResource(R.string.go_back_detail),
@@ -434,8 +543,11 @@ private fun UriHandler.openOrIgnore(link: String) {
     }
 }
 
+private enum class Mark { Done, ToDo, Blocked }
+
 @Composable
 private fun ConfirmScreen(
+    state: UiState,
     onContinue: () -> Unit,
     onCancel: () -> Unit,
     /** Going back to this version of the official firmware. */
@@ -443,33 +555,30 @@ private fun ConfirmScreen(
 ) = Page(
     stringResource(if (official == null) R.string.confirm_title else R.string.go_back),
     bottom = {
-        MainButton(R.string.confirm_yes, onContinue)
+        MainButton(
+            R.string.confirm_yes, onContinue,
+            enabled = !state.busy && state.obstacle == null && state.link != Link.Looking,
+        )
         LineButton(R.string.cancel, onCancel)
     },
 ) {
+    WatchCard(state)
     if (official != null) {
         Text(stringResource(R.string.go_back_text, official), style = MaterialTheme.typography.bodyLarge)
     }
-    listOfNotNull(
-        R.string.confirm_watch to R.string.confirm_watch_detail,
-        R.string.confirm_others to R.string.confirm_others_detail,
-        R.string.confirm_charge to R.string.confirm_charge_detail,
-        (R.string.confirm_way_back to R.string.confirm_way_back_detail).takeIf { official == null },
-    ).forEachIndexed { index, (title, detail) ->
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
-                Alignment.Center,
-            ) {
-                Text(
-                    "${index + 1}",
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            TwoLines(stringResource(title), stringResource(detail), Modifier.weight(1f))
+    val obstacle = state.obstacle
+    when {
+        obstacle != null -> Check(Mark.Blocked, R.string.confirm_blocked, obstacle.text)
+        // The Pebble app told that it is the right one, and the only one.
+        state.link.watch?.supported == true ->
+            Check(Mark.Done, R.string.confirm_watch, R.string.confirm_watch_done)
+        else -> {
+            Check(Mark.ToDo, R.string.confirm_watch, R.string.confirm_watch_detail)
+            Check(Mark.ToDo, R.string.confirm_others, R.string.confirm_others_detail)
         }
     }
+    Check(Mark.ToDo, R.string.confirm_charge, R.string.confirm_charge_detail)
+    if (official == null) Check(Mark.ToDo, R.string.confirm_way_back, R.string.confirm_way_back_detail)
     Column(
         Modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.errorContainer, corner).padding(16.dp),
@@ -482,6 +591,43 @@ private fun ConfirmScreen(
     }
 }
 
+@Composable
+private fun Check(mark: Mark, title: Int, detail: Int) =
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        val colors = MaterialTheme.colorScheme
+        val circle = Modifier.size(28.dp).semantics { hideFromAccessibility() }
+        when (mark) {
+            Mark.ToDo -> Box(circle.border(2.dp, colors.primary, CircleShape))
+            Mark.Done -> Box(circle.background(colors.primary, CircleShape), Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_check), null, tint = colors.onPrimary)
+            }
+            Mark.Blocked -> Box(circle.background(colors.error, CircleShape), Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_cross), null, tint = colors.onError)
+            }
+        }
+        TwoLines(stringResource(title), stringResource(detail), Modifier.weight(1f))
+    }
+
+/** Until the Pebble app says that [tag] is on the watch. */
+@Composable
+private fun WaitScreen(state: UiState, tag: String, onPebbleApp: () -> Unit, onStop: () -> Unit) = Page(
+    stringResource(R.string.wait_title),
+    bottom = {
+        MainButton(R.string.open_pebble_app, onPebbleApp)
+        LineButton(R.string.wait_stop, onStop)
+    },
+) {
+    WatchCard(state)
+    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) { WaitingLogo() }
+    Text(stringResource(R.string.wait_text, tag), style = MaterialTheme.typography.bodyLarge)
+    Text(
+        stringResource(R.string.confirm_risk_detail),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+/** For Pebble apps that don't tell which version is on the watch. */
 @Composable
 private fun ResultScreen(tag: String, onInstalled: () -> Unit, onNotInstalled: () -> Unit) = Page(
     stringResource(R.string.result_title),
@@ -501,27 +647,46 @@ private fun ResultScreen(tag: String, onInstalled: () -> Unit, onNotInstalled: (
     )
 }
 
+/** What the live watch runs. It isn't blue, as it has nothing to do with the user's own watch. */
 @Composable
-private fun VersionSwitch(memorebble: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.padding(horizontal = 20.dp).fillMaxWidth()
-        .background(MaterialTheme.colorScheme.surfaceVariant, corner)
-        .padding(4.dp).selectableGroup(),
-) {
-    listOf(false to R.string.pebbleos, true to R.string.memorebble).forEach { (value, name) ->
-        val selected = value == memorebble
-        Box(
-            Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
-                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                .selectable(selected, role = Role.Tab) { onChange(value) }
-                .heightIn(min = 48.dp).padding(horizontal = 4.dp),
-            Alignment.Center,
-        ) {
-            Text(
-                stringResource(name),
-                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.titleMedium,
-            )
+private fun VersionSwitch(
+    watch: PreviewState,
+    onChange: (Boolean) -> Unit,
+    onPlayDemo: () -> Unit,
+) = Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth()) {
+    val recorded = watch.phase == PreviewState.Phase.Unavailable
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(if (recorded) R.string.take_a_look else R.string.try_it),
+            Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (!watch.demo && !recorded) {
+            TextButton(onPlayDemo, colors = textColors()) {
+                Text(stringResource(R.string.play_demo), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, corner)
+            .padding(4.dp).selectableGroup(),
+    ) {
+        listOf(false to R.string.pebbleos, true to R.string.memorebble).forEach { (value, name) ->
+            val selected = value == watch.memorebble
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent)
+                    .selectable(selected, role = Role.Tab) { onChange(value) }
+                    .heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                Alignment.Center,
+            ) {
+                Text(
+                    stringResource(name),
+                    color = if (selected) MaterialTheme.colorScheme.surface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
         }
     }
 }
@@ -557,8 +722,15 @@ private fun MainButton(text: Int, onClick: () -> Unit, enabled: Boolean = true) 
     }
 
 @Composable
-private fun LineButton(text: Int, onClick: () -> Unit, enabled: Boolean = true) = OutlinedButton(
-    onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled, corner,
+private fun LineButton(
+    text: Int,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    wide: Boolean = true,
+) = OutlinedButton(
+    onClick,
+    if (wide) Modifier.fillMaxWidth().heightIn(min = 52.dp) else Modifier.heightIn(min = 48.dp),
+    enabled, corner,
     ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.tertiary),
     border = BorderStroke(
         2.dp,

@@ -45,10 +45,12 @@ This is an unofficial project. It isn't connected with Pebble or Core Devices.
 ## What it does
 
 - **Live watch:** try PebbleOS and Memorebble on your phone, on an emulated watch.
+- **Your watch:** it shows the name of the connected watch and the version on it. The Pebble app
+  shares this with other apps, so it needs no permission.
 - **New versions:** it checks once a day and tells you. It never downloads or installs anything by
   itself.
-- **Checked files:** before a file opens, the app checks that it is complete, unchanged and meant for
-  your watch. The Pebble app then does the installing.
+- **Checked installs:** before a file opens, the app checks that it is complete and unchanged, and
+  that the only connected watch can run it. The Pebble app then does the installing.
 - **Way back:** once Memorebble is on your watch, **Go back to PebbleOS** gets the official firmware
   from [PebbleOS](https://github.com/coredevices/PebbleOS/releases) and checks it the same way.
 - **App updates:** when there is a newer version of the app, **Update** appears at the top. After a

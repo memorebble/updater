@@ -91,15 +91,21 @@ private fun parseRelease(json: JSONObject, tags: Regex, files: Regex, downloads:
 }
 
 /**
- * The newest release that came out after the installed one. Goes by date, which GitHub gives in a
- * form that sorts as text, so version names never have to be compared.
+ * The newest release that came out after the installed one, or just the newest if [installed] isn't
+ * one of them. Goes by date, which GitHub gives in a form that sorts as text, so version names never
+ * have to be compared.
  */
-fun pickUpdate(releases: List<Release>, includeTests: Boolean, installedAt: String?): Release? =
-    releases.filter { includeTests || !it.isTest }
+fun pickUpdate(releases: List<Release>, includeTests: Boolean, installed: String?): Release? {
+    val installedAt = releases.find { it.tag == installed }?.publishedAt
+    return releases.filter { includeTests || !it.isTest }
         .maxByOrNull { it.publishedAt }
         ?.takeIf { installedAt == null || it.publishedAt > installedAt }
+}
 
 fun isOfficial(tag: String): Boolean = PLAIN_TAG.matches(tag)
+
+/** Also true for builds that were never released. */
+fun isMemorebble(tag: String): Boolean = "-mrl" in tag || "-memorebble" in tag
 
 /** The highest version. Fixes for an older one can come out after a newer one. */
 fun pickHighest(releases: List<Release>): Release? =

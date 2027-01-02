@@ -99,9 +99,10 @@ class ReleaseTest {
         val all = parse(old, test, new)
         assertEquals(SAMPLE_TAG, pickUpdate(all, false, null)?.tag)
         assertEquals("v4.49.0-mrl.20", pickUpdate(all, true, null)?.tag)
-        assertNull(pickUpdate(all, false, "2026-12-28T10:00:00Z"))
+        assertNull(pickUpdate(all, false, SAMPLE_TAG))
         // Going back to stable versions only never offers an older one.
-        assertNull(pickUpdate(all, false, "2026-12-29T10:00:00Z"))
+        assertNull(pickUpdate(all, false, "v4.49.0-mrl.20"))
+        assertEquals("a build that was never released", SAMPLE_TAG, pickUpdate(all, false, "v4.48.5-mrl.14a-dirty")?.tag)
         assertNull(pickUpdate(emptyList(), true, null))
     }
 }

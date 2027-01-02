@@ -35,7 +35,8 @@ class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             return@withContext Result.success()
         }
         val settings = Settings(applicationContext)
-        val update = pickUpdate(releases, settings.includeTests, settings.installedAt)
+        PebbleLink.read(applicationContext).watch?.let(settings::remember)
+        val update = pickUpdate(releases, settings.includeTests, settings.installedTag)
         if (update != null && update.tag != settings.notifiedTag &&
             announce(FIRMWARE, R.string.notification_title, update.tag)
         ) {

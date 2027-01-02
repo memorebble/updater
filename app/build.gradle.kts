@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.memorebble.updater"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.4.8"
+        versionCode = 16
+        versionName = "0.5.0"
     }
 
     buildTypes {

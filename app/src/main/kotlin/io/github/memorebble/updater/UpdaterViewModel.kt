@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -15,8 +16,14 @@ import java.io.IOException
 
 enum class Problem { Offline, GitHubBusy, GitHubAnswer, BadFile, NoPebbleApp, BadAppFile, NoInstaller }
 
+/** Why nothing can be installed right now. */
+enum class Obstacle { NoApp, NoWatch, OtherWatch, SeveralWatches }
+
 data class UiState(
+    val link: Link = Link.Looking,
+    /** The firmware on the watch, as far as known. */
     val installedTag: String? = null,
+    val watchName: String? = null,
     val includeTests: Boolean = false,
     val checking: Boolean = false,
     val checked: Boolean = false,
@@ -25,7 +32,7 @@ data class UiState(
     val update: Release? = null,
     /** The official firmware, once the user asked to go back to it. */
     val official: Release? = null,
-    /** The version handed to the Pebble app, until the user says how it went. */
+    /** The version handed to the Pebble app, until it is on the watch or the user says how it went. */
     val handedOverTag: String? = null,
     val problem: Problem? = null,
     /** The version of this app. */
@@ -37,6 +44,18 @@ data class UiState(
     val appProblem: Problem? = null,
 ) {
     val busy get() = checking || progress != null || appProgress != null
+    val canGoBack get() = installedTag?.let(::isMemorebble) == true
+    val obstacle
+        get() = when (link) {
+            Link.Looking, Link.NotShared -> null
+            Link.NoApp -> Obstacle.NoApp
+            is Link.Watches -> when {
+                link.connected.isEmpty() -> Obstacle.NoWatch
+                link.connected.size > 1 -> Obstacle.SeveralWatches
+                link.watch == null -> Obstacle.OtherWatch
+                else -> null
+            }
+        }
 }
 
 class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
@@ -47,6 +66,7 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(
         UiState(
             installedTag = settings.installedTag,
+            watchName = settings.watchName,
             includeTests = settings.includeTests,
             handedOverTag = settings.handedOverTag?.takeIf(::isOfficial),
             appVersion = AppUpdate.installedVersion(app),
@@ -56,6 +76,19 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         check()
+    }
+
+    /** Keeps an eye on the connected watch until it is cancelled. */
+    suspend fun followWatch() = PebbleLink.changes(getApplication())
+        .collectLatest { setLink(PebbleLink.read(getApplication())) }
+
+    private fun setLink(link: Link) {
+        link.watch?.let {
+            settings.remember(it)
+            if (it.version == settings.handedOverTag) settings.handedOverTag = null
+        }
+        _state.update { it.copy(link = link) }
+        refresh()
     }
 
     fun check() {
@@ -109,7 +142,7 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Downloads if needed, checks the file every time, and opens it in the Pebble app. */
     private fun handOver(release: Release) {
-        if (_state.value.busy) return
+        if (_state.value.busy || _state.value.obstacle != null) return
         _state.update { it.copy(progress = 0f, problem = null) }
         viewModelScope.launch {
             val file = PebbleApp.firmwareFile(getApplication(), release)
@@ -120,13 +153,16 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
                         _state.update { it.copy(progress = done) }
                     }
                 }
-                opened = PebbleApp.open(getApplication(), file)
+                // Another watch may have connected during the download.
+                setLink(PebbleLink.read(getApplication()))
+                if (_state.value.obstacle == null) opened = PebbleApp.open(getApplication(), file)
             }
             if (opened) settings.handedOverTag = release.tag
             _state.update {
                 it.copy(
                     progress = null,
-                    problem = problem ?: Problem.NoPebbleApp.takeIf { !opened },
+                    problem = problem
+                        ?: Problem.NoPebbleApp.takeIf { _ -> !opened && it.obstacle == null },
                 )
             }
             refresh()
@@ -175,10 +211,10 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
         github.download(release, file, check, onProgress)
     }
 
+    /** The user's answer, for when the Pebble app doesn't tell. */
     fun setInstalled() {
-        val handedOver = _state.value.handedOverTag
-        if (handedOver != null && isOfficial(handedOver)) settings.setWentBack()
-        else _state.value.update?.let(settings::setInstalled)
+        settings.installedTag = _state.value.handedOverTag ?: _state.value.update?.tag ?: return
+        settings.handedOverTag = null
         refresh()
     }
 
@@ -188,10 +224,14 @@ class UpdaterViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refresh() {
-        val update = pickUpdate(releases, settings.includeTests, settings.installedAt)
+        val installed = settings.installedTag
+        val update = pickUpdate(releases, settings.includeTests, installed)
+        // Someone who goes back to PebbleOS later doesn't need to hear about the version they left.
+        if (update == null && releases.any { it.tag == installed }) settings.notifiedTag = installed
         _state.update {
             it.copy(
-                installedTag = settings.installedTag,
+                installedTag = installed,
+                watchName = settings.watchName,
                 includeTests = settings.includeTests,
                 update = update,
                 handedOverTag = settings.handedOverTag
