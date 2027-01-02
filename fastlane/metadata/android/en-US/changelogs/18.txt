@@ -1,0 +1,1 @@
+The live watch shows the original clock on the Watchfaces card, with a swinging pendulum.

@@ -100,6 +100,8 @@ The app offers a pre-release only to people who turned on **Show test versions**
 
 ## Licences
 
-The app is under the [Apache License 2.0](LICENSE), like PebbleOS. The font is Space Grotesk, under
+The app is under the [Apache License 2.0](LICENSE), like PebbleOS. The one exception is the clock on
+the Watchfaces card of the live watch: it is original artwork of Pebble firmware 3.x, which the
+licence may not cover. The font is Space Grotesk, under
 the SIL Open Font License. The emulator is a separate program, QEMU, under the GNU General Public
 License, version 2. See [licenses](app/src/main/assets/licenses).

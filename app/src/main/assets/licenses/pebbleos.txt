@@ -2,6 +2,9 @@ The watch and the recordings show Memorebble and PebbleOS, and the icons of this
 app come from PebbleOS, some of them changed. Both are under the Apache License,
 version 2.0, in apache-2.0.txt. This app is under it too.
 
+The one exception is the clock on the Watchfaces card. It is original artwork of
+Pebble firmware 3.x, which these licenses may not cover.
+
 Memorebble: https://github.com/memorebble/memorebble-os
 PebbleOS: https://github.com/coredevices/PebbleOS
 
