@@ -19,7 +19,22 @@
 </p>
 
 <p align="center">
-  <img src="docs/home.png" alt="The home screen, with a live watch" width="260">
+  <a href="https://github.com/memorebble/updater/releases/latest/download/memorebble.apk"><img src="docs/download.svg" alt="Download from GitHub" height="64"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens/cards-dark.webp">
+    <img src="docs/screens/cards-light.webp" alt="The home screen: your watch, the app cards on a live watch, and an update" width="250">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens/timeline-dark.webp">
+    <img src="docs/screens/timeline-light.webp" alt="The timeline on the live watch" width="250">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens/pebbleos-dark.webp">
+    <img src="docs/screens/pebbleos-light.webp" alt="PebbleOS on the live watch, to compare" width="250">
+  </picture>
 </p>
 
 This is an unofficial project. It isn't connected with Pebble or Core Devices.
