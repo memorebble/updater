@@ -8,15 +8,16 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -35,14 +36,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.LifecycleStartEffect
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -52,44 +53,45 @@ import kotlinx.coroutines.withContext
 fun previewsMove() = ValueAnimator.areAnimatorsEnabled()
 
 /**
- * The whole number of pixels for each of the watch's own, so that it stays sharp. No larger than
- * about a dp, as the watch's pixels stand out otherwise.
+ * How many pixels wide the watch's screen is when the watch has this much room: as on a real one,
+ * or larger where there is a lot of room. A whole number for each of its own pixels if that is
+ * close, as it stays sharp then.
  */
-fun zoomFor(width: Int, height: Int, density: Float) =
-    minOf(width / Watch.WIDTH, height / Watch.HEIGHT, density.roundToInt()).coerceAtLeast(1)
+fun screenWidthFor(width: Int, height: Int, density: Float): Int {
+    val fits = minOf(width / BODY_WIDTH, height / BODY_HEIGHT)
+    val best = (fits * .8f).coerceIn(160 * density, 240 * density).coerceAtMost(fits)
+    val sharp = (best / Watch.WIDTH).roundToInt() * Watch.WIDTH
+    val close = sharp > 0 && sharp <= fits && abs(sharp - best) < best * .17f
+    return if (close) sharp else best.toInt().coerceAtLeast(Watch.WIDTH / 2)
+}
 
-/** The watch's screen, which the user can touch like a real one. */
+/** The watch's screen, which the user can touch like a real one. It is dark when the app is. */
 @Composable
-fun WatchPreview(preview: LivePreview, state: PreviewState, zoom: Int) {
+fun WatchPreview(preview: LivePreview, state: PreviewState, width: Int) {
+    val dark = isSystemInDarkTheme()
+    SideEffect { preview.setDark(dark) }
     LifecycleStartEffect(preview) {
         preview.show()
         onStopOrDispose { preview.hide() }
     }
-    if (state.phase == PreviewState.Phase.Unavailable) return RecordedWatch(state.memorebble, zoom)
+    if (state.phase == PreviewState.Phase.Unavailable) return RecordedWatch(state.memorebble, dark, width)
 
     val name = stringResource(R.string.live_preview, versionName(state.memorebble))
-    val actions = listOf(
-        WatchButton.Up to R.string.button_up,
-        WatchButton.Select to R.string.button_select,
-        WatchButton.Down to R.string.button_down,
-        WatchButton.Back to R.string.button_back,
-    ).map { (button, label) ->
-        CustomAccessibilityAction(stringResource(label)) { preview.press(button); true }
-    }
     WatchScreen(
-        state.frame, state.frame, zoom,
+        state.frame, state.frame, width,
         Modifier
-            .semantics { contentDescription = name; customActions = actions }
-            .pointerInput(preview, zoom) {
+            .semantics { contentDescription = name }
+            .pointerInput(preview, width) {
+                val zoom = width.toFloat() / Watch.WIDTH
                 awaitEachGesture {
                     val down = awaitFirstDown().also { it.consume() }
-                    var at = down.position / zoom.toFloat()
+                    var at = down.position / zoom
                     preview.fingerDown(at.x, at.y)
                     try {
                         while (true) {
                             val finger = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                             if (finger == null || !finger.pressed) break
-                            at = finger.position / zoom.toFloat()
+                            at = finger.position / zoom
                             finger.consume()
                             preview.fingerMoved(at.x, at.y)
                         }
@@ -98,6 +100,7 @@ fun WatchPreview(preview: LivePreview, state: PreviewState, zoom: Int) {
                     }
                 }
             },
+        preview,
     ) {
         if (state.frame == null) WaitingLogo()
     }
@@ -166,14 +169,14 @@ private fun curve(before: Offset, from: Offset, to: Offset, after: Offset, t: Fl
 private const val MENU_OPEN_MS = 3_000
 
 @Composable
-private fun RecordedWatch(memorebble: Boolean, zoom: Int) {
+private fun RecordedWatch(memorebble: Boolean, dark: Boolean, width: Int) {
     val assets = LocalContext.current.assets
     val bitmap = remember { createBitmap(Watch.WIDTH, Watch.HEIGHT) }
     var drawn by remember { mutableIntStateOf(0) }
-    LaunchedEffect(memorebble) {
+    LaunchedEffect(memorebble, dark) {
         val colors = IntArray(Watch.PIXELS)
         while (true) {
-            val clip = withContext(Dispatchers.IO) { Clip(assets.open(Clip.file(memorebble))) }
+            val clip = withContext(Dispatchers.IO) { Clip(assets.open(Clip.file(memorebble, dark))) }
             clip.use {
                 var time = 0L
                 while (true) {
@@ -191,7 +194,7 @@ private fun RecordedWatch(memorebble: Boolean, zoom: Int) {
         }
     }
     val name = stringResource(R.string.recorded_preview, versionName(memorebble))
-    WatchScreen(bitmap, drawn, zoom, Modifier.semantics { contentDescription = name })
+    WatchScreen(bitmap, drawn, width, Modifier.semantics { contentDescription = name })
 }
 
 /** [version] changes when [bitmap] has to be drawn again. */
@@ -199,27 +202,39 @@ private fun RecordedWatch(memorebble: Boolean, zoom: Int) {
 private fun WatchScreen(
     bitmap: Bitmap?,
     version: Any?,
-    zoom: Int,
+    width: Int,
     modifier: Modifier,
+    buttons: LivePreview? = null,
     content: @Composable () -> Unit = {},
-) {
-    val size = with(LocalDensity.current) { (Watch.WIDTH * zoom).toDp() to (Watch.HEIGHT * zoom).toDp() }
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        modifier.size(size.first, size.second).clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-        Alignment.Center,
-    ) {
+) = WatchBody(width, buttons) {
+    val height = width * Watch.HEIGHT / Watch.WIDTH
+    val sharp = width % Watch.WIDTH == 0
+    val size = with(LocalDensity.current) { DpSize(width.toDp(), height.toDp()) }
+    val smoother = remember { Smoother() }
+    Box(modifier.size(size).clip(RoundedCornerShape(size.width / 100)), Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             if (bitmap != null && version != 0) {
                 drawImage(
-                    bitmap.asImageBitmap(),
-                    dstSize = IntSize(Watch.WIDTH * zoom, Watch.HEIGHT * zoom),
-                    filterQuality = FilterQuality.None,
+                    (if (sharp) bitmap else smoother.smooth(bitmap)).asImageBitmap(),
+                    dstSize = IntSize(width, height),
+                    filterQuality = if (sharp) FilterQuality.None else FilterQuality.Low,
                 )
             }
         }
         content()
+    }
+}
+
+private class Smoother {
+    private val small = IntArray(Watch.PIXELS)
+    private val large = IntArray(Watch.PIXELS * 4)
+    private val smooth = createBitmap(Watch.WIDTH * 2, Watch.HEIGHT * 2)
+
+    fun smooth(bitmap: Bitmap): Bitmap {
+        bitmap.getPixels(small, 0, Watch.WIDTH, 0, 0, Watch.WIDTH, Watch.HEIGHT)
+        smooth(small, large)
+        smooth.setPixels(large, 0, smooth.width, 0, 0, smooth.width, smooth.height)
+        return smooth
     }
 }
 

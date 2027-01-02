@@ -20,7 +20,7 @@ class Clip(input: InputStream) : Closeable {
         input.readFully(change)
         for (i in frame.indices) {
             frame[i] = (frame[i].toInt() xor change[i].toInt()).toByte()
-            colors[i] = Watch.COLORS[frame[i].toInt() and 0x3F]
+            colors[i] = SCREEN_COLORS[frame[i].toInt() and 0x3F]
         }
         return duration.toLong()
     }
@@ -28,6 +28,7 @@ class Clip(input: InputStream) : Closeable {
     override fun close() = input.close()
 
     companion object {
-        fun file(memorebble: Boolean) = if (memorebble) "clips/memorebble.clip" else "clips/pebbleos.clip"
+        fun file(memorebble: Boolean, dark: Boolean) =
+            "clips/${if (memorebble) "memorebble" else "pebbleos"}${if (dark) "-dark" else ""}.clip"
     }
 }

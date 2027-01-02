@@ -135,6 +135,7 @@ class Watch(
         """{"execute":"input-send-event","arguments":{"events":[${events.joinToString(",")}]}}"""
     )
 
+    /** The watch lets go of the button by itself after 250 ms, unless it is pressed again. */
     fun press(button: WatchButton) = later {
         fun key(down: Boolean) = send(
             """{"type":"key","data":{"down":$down,"key":{"type":"qcode","data":"${button.key}"}}}"""
@@ -169,6 +170,9 @@ class Watch(
         Thread.sleep(600)
     }
 
+    /** Shows white on black, or black on white. */
+    fun setDark(on: Boolean) = later { link.set("darkMode", if (on) 1 else 0) }
+
     /** Fills the timeline from now on. */
     fun setEvents(events: List<Event>) = later {
         val now = System.currentTimeMillis() / 1000
@@ -194,7 +198,7 @@ class Watch(
         screen.duplicate().apply { position(4) }.get(pixels)
         if (screen.getInt(0) != count) return false
         seen = count
-        for (i in 0 until PIXELS) colors[i] = COLORS[pixels[i].toInt() and 0x3F]
+        for (i in 0 until PIXELS) colors[i] = SCREEN_COLORS[pixels[i].toInt() and 0x3F]
         return true
     }
 
@@ -214,12 +218,6 @@ class Watch(
         const val WIDTH = 200
         const val HEIGHT = 228
         const val PIXELS = WIDTH * HEIGHT
-
-        /** The colours as the watch stores them, two bits for each part. */
-        val COLORS = IntArray(64) {
-            (0xFF shl 24) or (((it shr 4) and 3) * 85 shl 16) or (((it shr 2) and 3) * 85 shl 8) or
-                ((it and 3) * 85)
-        }
 
         /** The watchface that new watches start with, in Memorebble and in PebbleOS. */
         private val OUTLINE = UUID.fromString("edf2800d-7933-4a53-875b-eb453f948323")

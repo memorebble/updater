@@ -25,6 +25,8 @@ import kotlin.math.abs
 data class PreviewState(
     val phase: Phase = Phase.Starting,
     val memorebble: Boolean = true,
+    /** Whether the watch is in dark mode, like the app. */
+    val dark: Boolean = false,
     /** Whether the watch shows itself, until the user takes over. */
     val demo: Boolean = true,
     val atHome: Boolean = true,
@@ -50,6 +52,9 @@ class LivePreview(app: Application) : AndroidViewModel(app) {
     private var at = 0f to 0f
     private var asButton = false
 
+    /** Presses the buttons that fingers are on, again and again. */
+    private val held = mutableMapOf<WatchButton, Job>()
+
     fun show() {
         visible = true
         val running = watch
@@ -74,6 +79,8 @@ class LivePreview(app: Application) : AndroidViewModel(app) {
         drawing?.cancel()
         if (from != null && !asButton) watch?.touch(at.first, at.second, false)
         from = null
+        held.values.forEach { it.cancel() }
+        held.clear()
         watch?.pause()
     }
 
@@ -90,6 +97,7 @@ class LivePreview(app: Application) : AndroidViewModel(app) {
             if (started == null) {
                 _state.update { it.copy(phase = PreviewState.Phase.Unavailable) }
             } else {
+                started.setDark(_state.value.dark)
                 started.setMemorebble(_state.value.memorebble)
                 if (visible) run(started) else started.pause()
             }
@@ -201,9 +209,35 @@ class LivePreview(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setDark(on: Boolean) {
+        if (on == _state.value.dark) return
+        _state.update { it.copy(dark = on) }
+        watch?.setDark(on)
+    }
+
     fun press(button: WatchButton) {
         takeOver()
         watch?.press(button)
+    }
+
+    /** A finger went on a button. This also stops the demo. */
+    fun buttonDown(button: WatchButton) {
+        if (_state.value.phase != PreviewState.Phase.Running) return
+        takeOver()
+        waiting?.cancel()
+        val watch = watch ?: return
+        watch.press(button)
+        held.put(button, viewModelScope.launch(Dispatchers.Default) {
+            while (true) {
+                delay(HOLD_MS)
+                watch.press(button)
+            }
+        })?.cancel()
+    }
+
+    fun buttonUp(button: WatchButton) {
+        held.remove(button)?.cancel() ?: return
+        if (held.isEmpty()) resumeDemoLater()
     }
 
     /** A finger went down, in pixels of the watch. The one that stops the demo does nothing else. */
@@ -246,6 +280,7 @@ class LivePreview(app: Application) : AndroidViewModel(app) {
     companion object {
         private const val START_TIMEOUT_MS = 20_000L
         private const val IDLE_MS = 20_000L
+        private const val HOLD_MS = 100L
 
         /** Replaced in tests. */
         internal var findProgram: (Application) -> File? = { app ->

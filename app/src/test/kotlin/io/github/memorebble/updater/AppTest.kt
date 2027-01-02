@@ -471,8 +471,8 @@ class AppTest {
     @Test
     fun recordingsAreWhole() {
         val colors = IntArray(Watch.PIXELS)
-        for (memorebble in listOf(true, false)) {
-            val durations = Clip(app.assets.open(Clip.file(memorebble))).use { clip ->
+        for (memorebble in listOf(true, false)) for (dark in listOf(false, true)) {
+            val durations = Clip(app.assets.open(Clip.file(memorebble, dark))).use { clip ->
                 generateSequence { clip.next(colors) }.toList()
             }
             assertTrue(durations.size > 50)

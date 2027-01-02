@@ -120,12 +120,30 @@ class WatchTest {
         settle("9-timeline")
     }
 
+    @Test
+    fun turnsDarkAndBack() {
+        for (memorebble in listOf(true, false)) {
+            val name = if (memorebble) "memorebble" else "pebbleos"
+            watch.setMemorebble(memorebble)
+            settle()
+            watch.press(WatchButton.Select)
+            waitFor("the menu opens") { watch.atHome == false }
+            val menu = settle()
+            watch.setDark(true)
+            waitFor("the open menu turns dark") { menu != settle("12-dark-$name") }
+            watch.setDark(false)
+            waitFor("and light again") { menu == settle() }
+            goHome()
+        }
+    }
+
     /** Writes the backup clips to the folder that RECORD_CLIPS names. */
     @Test
     fun recordsTheDemo() {
         assumeTrue(clips != null)
         val folder = File(clips!!).apply { mkdirs() }
-        for (memorebble in listOf(true, false)) {
+        for ((memorebble, dark) in listOf(true to false, true to true, false to true, false to false)) {
+            watch.setDark(dark)
             watch.setMemorebble(memorebble)
             watch.setEvents(LivePreview.EVENTS)
             settle()
@@ -147,11 +165,11 @@ class WatchTest {
             }
             record(1_500)
             times += System.currentTimeMillis()
-            val file = File(folder, Clip.file(memorebble).substringAfter('/'))
+            val file = File(folder, Clip.file(memorebble, dark).substringAfter('/'))
             DataOutputStream(GZIPOutputStream(file.outputStream()).buffered()).use { out ->
                 var last = ByteArray(Watch.PIXELS)
                 frames.forEachIndexed { i, frame ->
-                    val now = ByteArray(Watch.PIXELS) { Watch.COLORS.indexOf(frame[it]).toByte() }
+                    val now = ByteArray(Watch.PIXELS) { SCREEN_COLORS.indexOf(frame[it]).toByte() }
                     out.writeShort((times[i + 1] - times[i]).toInt().coerceIn(1, 0xFFFF))
                     out.write(ByteArray(Watch.PIXELS) { (now[it].toInt() xor last[it].toInt()).toByte() })
                     last = now

@@ -170,9 +170,9 @@ private fun HomeScreen(
     val scale = LocalDensity.current.fontScale
     val fits = maxHeight >= (if (state.appUpdate == null) 760.dp else 830.dp) * scale
     val pinned = maxHeight >= 560.dp * scale
-    val lowPageZoom = with(LocalDensity.current) {
+    val lowPageWidth = with(LocalDensity.current) {
         // All of it can be seen at once above the bottom.
-        zoomFor(constraints.maxWidth - 32.dp.roundToPx(), constraints.maxHeight * (if (pinned) 5 else 9) / 10, density)
+        screenWidthFor(constraints.maxWidth - 32.dp.roundToPx(), constraints.maxHeight * (if (pinned) 5 else 9) / 10, density)
     }
     val watch by preview.state.collectAsState()
     val bottom = @Composable {
@@ -199,10 +199,13 @@ private fun HomeScreen(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 36.dp, vertical = 12.dp),
                     Alignment.Center,
                 ) {
-                    WatchPreview(preview, watch, zoomFor(constraints.maxWidth, constraints.maxHeight, LocalDensity.current.density))
+                    val width = screenWidthFor(
+                        constraints.maxWidth, constraints.maxHeight, LocalDensity.current.density,
+                    )
+                    WatchPreview(preview, watch, width)
                 }
             } else {
-                Box(Modifier.padding(16.dp)) { WatchPreview(preview, watch, lowPageZoom) }
+                Box(Modifier.padding(16.dp)) { WatchPreview(preview, watch, lowPageWidth) }
             }
             Hint(watch)
             if (!pinned) bottom()

@@ -28,6 +28,7 @@ import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
@@ -145,6 +146,52 @@ class LiveTest {
         watch().performTouchInput { up() }
         text(R.string.play_demo).performClick()
         assertTrue(state.demo)
+    }
+
+    @Test
+    fun theButtonsWork() {
+        fun button(name: Int) = compose.onNodeWithContentDescription(app.getString(name))
+        runUntil("the watch starts") { state.phase == PreviewState.Phase.Running }
+        run(300)
+        assertTrue(state.demo && state.atHome)
+        button(R.string.button_select).performTouchInput { down(center) }
+        button(R.string.button_select).performTouchInput { up() }
+        assertFalse(state.demo)
+        runUntil("Select opens the menu") { !state.atHome }
+        run(1_200)
+
+        button(R.string.button_down).performTouchInput { down(center) }
+        run(900)
+        val scrolled = shown()
+        screenshot("26-button")
+        run(900)
+        assertFalse("holding Down goes on", scrolled.sameAs(shown()))
+        button(R.string.button_down).performTouchInput { up() }
+        run(900)
+        val stopped = shown()
+        run(900)
+        assertTrue("until it is let go", stopped.sameAs(shown()))
+
+        button(R.string.button_back).performClick()
+        runUntil("Back goes back") { state.atHome }
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun theWatchIsDarkWhenTheAppIs() {
+        fun waitForMenuOn(background: Long) = runUntil("the menu has the right background") {
+            !state.atHome && state.frame?.getPixel(2, 150) == background.toInt()
+        }
+        runUntil("the watch starts") { state.phase == PreviewState.Phase.Running }
+        waitForMenuOn(0xFF545454)
+        run(600)
+        screenshot("25-dark")
+
+        // Android starts the screen again when the phone turns light, but the watch stays.
+        RuntimeEnvironment.setQualifiers("+notnight")
+        compose.activityRule.scenario.recreate()
+        assertEquals(PreviewState.Phase.Running, state.phase)
+        waitForMenuOn(0xFFABABAB)
     }
 
     @Test
